@@ -1,0 +1,114 @@
+[
+  {
+    "url": "https://deb.debian.org/debian/pool/main/c/capstone/libcapstone5_5.0.7-1~deb13u1_amd64.deb",
+    "deb_sha256": "775187a7be26bb0b076d1979a02163b943dbc13eb4adb0efc503223a03c75422",
+    "deb_size": 778216,
+    "member": "usr/lib/x86_64-linux-gnu/libcapstone.so.5",
+    "sha256": "6db7eb6c4b7899a9f7b236e63f0aec33940fb6c7029384e33d69807e4d5fc201",
+    "size": 9334752
+  },
+  {
+    "url": "https://deb.debian.org/debian/pool/main/d/device-tree-compiler/libfdt1_1.7.2-2+b1_amd64.deb",
+    "deb_sha256": "8e37034d7864807ae2063efcc82fc79aad59069546212e6e0908ed67f9f7e107",
+    "deb_size": 19996,
+    "member": "usr/lib/x86_64-linux-gnu/libfdt.so.1",
+    "sha256": "1eedcd10de71a828fc152edcc24f7a752314f59e33d4a0ed8d79c4ccb6c13eec",
+    "size": 38904
+  },
+  {
+    "url": "https://deb.debian.org/debian/pool/main/liba/libaio/libaio1t64_0.3.113-8+b1_amd64.deb",
+    "deb_sha256": "490c8a2d116001a5f3b0a6d7a7aabf6a7b629366590dc5c3f75b078e931dd129",
+    "deb_size": 14888,
+    "member": "usr/lib/x86_64-linux-gnu/libaio.so.1t64",
+    "sha256": "2ec6c02399430aa4e118fa80974af1005d8d43f112f6247fe3920b7f902b6313",
+    "size": 14184
+  },
+  {
+    "url": "https://deb.debian.org/debian/pool/main/libs/libslirp/libslirp0_4.8.0-1+deb13u1_amd64.deb",
+    "deb_sha256": "6125698173f8be0d0de01ff897a0df3c5e50fb09f70238b26dd6574aaa0934e1",
+    "deb_size": 66544,
+    "member": "usr/lib/x86_64-linux-gnu/libslirp.so.0",
+    "sha256": "12ee83fb069a5be30b9e450f69a5e07eec4861f2e9b574c46a4052f086c341f3",
+    "size": 149336
+  },
+  {
+    "url": "https://deb.debian.org/debian/pool/main/libu/liburing/liburing2_2.9-1_amd64.deb",
+    "deb_sha256": "4b589c00c7a51172aace2cb2fb3d3ff32daf86c644023126dcfcaa840cc941ea",
+    "deb_size": 26448,
+    "member": "usr/lib/x86_64-linux-gnu/liburing.so.2",
+    "sha256": "27e394244c998e6deeff5f49d2cac4ee5c399d35f8d502e8adb86d12e6fa554f",
+    "size": 30792
+  },
+  {
+    "url": "https://deb.debian.org/debian/pool/main/l/linux-signed-amd64/linux-image-6.12.117+deb13-cloud-amd64_6.12.117-1_amd64.deb",
+    "deb_sha256": "e9893e5295d0549b8852611f12a4b8b5f6cc4b8128dcc2086b9847793b904ab7",
+    "deb_size": 34671208,
+    "member": "boot/vmlinuz-6.12.117+deb13-cloud-amd64",
+    "sha256": "ed8f0dbdbefe3994093937f5ee934818ae902b88cb0b6bc423811c10d55b87b0",
+    "size": 11737024
+  },
+  {
+    "url": "https://deb.debian.org/debian/pool/main/n/ndctl/libdaxctl1_81-1_amd64.deb",
+    "deb_sha256": "6296eb5c976743ba0defb7a061ef081238ca072cf569c6bb96fd3f9095c58a30",
+    "deb_size": 22188,
+    "member": "usr/lib/x86_64-linux-gnu/libdaxctl.so.1",
+    "sha256": "64198a872b99e1bdc81c80355146b26bfb775c86961d82e00eca77e8dad4d42b",
+    "size": 51192
+  },
+  {
+    "url": "https://deb.debian.org/debian/pool/main/n/ndctl/libndctl6_81-1_amd64.deb",
+    "deb_sha256": "fe60a05d42e61cb9f49a90b872aa5ca569363b13459ee0d405243c37a7de7c93",
+    "deb_size": 62312,
+    "member": "usr/lib/x86_64-linux-gnu/libndctl.so.6",
+    "sha256": "e19454e98d2aee225751b85bffe4221af6490133c8394e53876ee9a005cea7f1",
+    "size": 180264
+  },
+  {
+    "url": "https://deb.debian.org/debian/pool/main/p/pmdk/libpmem1_1.13.1-1.1+b1_amd64.deb",
+    "deb_sha256": "7d972d6958e915ce602e4b90debc6b4b91a01dfea1fe003d0b013756e7d9d863",
+    "deb_size": 91708,
+    "member": "usr/lib/x86_64-linux-gnu/libpmem.so.1",
+    "sha256": "525bc393f269a69a1e15deb7b0e00b2e8b61ca5673f426ba4470be7a32e95a55",
+    "size": 358528
+  },
+  {
+    "url": "https://deb.debian.org/debian/pool/main/q/qemu/qemu-system-data_10.0.13+ds-0+deb13u1_all.deb",
+    "deb_sha256": "a0e03c526cc09d4c2ab20aa19a8c12e916cdc49a170acb16a6563c28f70eafd3",
+    "deb_size": 2144176,
+    "member": "usr/share/qemu/linuxboot_dma.bin",
+    "sha256": "08e33c5b398f5115bcce1312a7144f6b52cd140a4300de9b9a115d243f195983",
+    "size": 1536
+  },
+  {
+    "url": "https://deb.debian.org/debian/pool/main/q/qemu/qemu-system-x86_10.0.13+ds-0+deb13u1_amd64.deb",
+    "deb_sha256": "5e841d0723a657fd8bc2e9e1a085d24f47fcb3e4a0f94762e6c38b429f22fbb1",
+    "deb_size": 10278596,
+    "member": "usr/bin/qemu-system-x86_64",
+    "sha256": "d3c1a558ad220e77a4412048c8d96b44f8c2b41c7ad2a4ecfe522a4b122fe067",
+    "size": 28994112
+  },
+  {
+    "url": "https://deb.debian.org/debian/pool/main/s/seabios/seabios_1.16.3-2_all.deb",
+    "deb_sha256": "2b590534250b940f43222eeab9a8f57f337a9d9a73fc412a43ab8cd07a7e56f6",
+    "deb_size": 163272,
+    "member": "usr/share/seabios/bios-256k.bin",
+    "sha256": "fc6d2ea888862e6b26d53fb877ab712324726eb8f44eb6baf076c64a31f1c3fb",
+    "size": 262144
+  },
+  {
+    "url": "https://deb.debian.org/debian/pool/main/v/vdeplug4/libvdeplug2t64_4.0.1-5.1+b1_amd64.deb",
+    "deb_sha256": "01291e2c8e28e91eac6b59c983a3a44e29ad0ddb8622699fbb84cbd5f26334a4",
+    "deb_size": 28456,
+    "member": "usr/lib/x86_64-linux-gnu/libvdeplug.so.2",
+    "sha256": "1b31e7147c87894132dd151be0403f0da2b87a55711e38a7fe6ebb09e75c8bfc",
+    "size": 14632
+  },
+  {
+    "url": "https://deb.debian.org/debian/pool/main/q/qemu/qemu-system-data_10.0.13+ds-0+deb13u1_all.deb",
+    "deb_sha256": "a0e03c526cc09d4c2ab20aa19a8c12e916cdc49a170acb16a6563c28f70eafd3",
+    "deb_size": 2144176,
+    "member": "usr/share/qemu/kvmvapic.bin",
+    "sha256": "8bbe341af0ab06c3008d65b29fb961f21f63a1419297dd4db80632261046cd98",
+    "size": 9216
+  }
+]
