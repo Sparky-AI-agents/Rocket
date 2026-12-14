@@ -1,0 +1,101 @@
+# INERT EXAMPLE. Review docs/ci.md before considering activation.
+name: Rocket manual fixture proof
+"on":
+  workflow_dispatch:
+    inputs:
+      profile:
+        description: Approved proof
+        type: choice
+        required: true
+        options: [linux-native, linux-guest, windows-native, macos-native]
+      approved:
+        description: Confirm reviewed SHA, fixture trust and capacity approval
+        type: boolean
+        required: true
+        default: false
+permissions:
+  contents: read
+concurrency:
+  group: rocket-manual-smoke
+  cancel-in-progress: false
+jobs:
+  linux_native:
+    if: >-
+      github.event_name == 'workflow_dispatch' &&
+      github.repository == 'Sparky-AI-agents/Rocket' && github.event.repository.private &&
+      github.ref == 'refs/heads/main' && github.ref_protected &&
+      inputs.approved && inputs.profile == 'linux-native' &&
+      vars.ROCKET_LINUX_NATIVE_SHA == github.sha
+    environment: rocket-smoke
+    runs-on: ubuntu-24.04
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+          fetch-depth: 1
+          submodules: false
+          lfs: false
+      - run: python3 -I -S -B tools/ci/policy.py --active
+      - run: python3 -I -S -B tools/ci/smoke.py linux-native --trusted-fixtures
+  linux_guest:
+    if: >-
+      github.event_name == 'workflow_dispatch' &&
+      github.repository == 'Sparky-AI-agents/Rocket' && github.event.repository.private &&
+      github.ref == 'refs/heads/main' && github.ref_protected &&
+      inputs.approved && inputs.profile == 'linux-guest' &&
+      vars.ROCKET_LINUX_GUEST_SHA == github.sha
+    environment: rocket-smoke
+    runs-on: {group: rocket-disposable, labels: rocket-linux-offline-x64}
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+          fetch-depth: 1
+          submodules: false
+          lfs: false
+      - run: python3 -I -S -B tools/ci/policy.py --active
+      - run: python3 -I -S -B tools/ci/smoke.py linux-guest --trusted-fixtures --tools /opt/rocket/staged
+  windows_native:
+    if: >-
+      github.event_name == 'workflow_dispatch' &&
+      github.repository == 'Sparky-AI-agents/Rocket' && github.event.repository.private &&
+      github.ref == 'refs/heads/main' && github.ref_protected &&
+      inputs.approved && inputs.profile == 'windows-native' &&
+      vars.ROCKET_WINDOWS_NATIVE_SHA == github.sha
+    environment: rocket-smoke
+    runs-on: windows-2025
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+          fetch-depth: 1
+          submodules: false
+          lfs: false
+      - run: python -I -S -B tools/ci/policy.py --active
+      - run: python -I -S -B tools/ci/smoke.py windows-native --trusted-fixtures
+  macos_native:
+    if: >-
+      github.event_name == 'workflow_dispatch' &&
+      github.repository == 'Sparky-AI-agents/Rocket' && github.event.repository.private &&
+      github.ref == 'refs/heads/main' && github.ref_protected &&
+      inputs.approved && inputs.profile == 'macos-native' &&
+      vars.ROCKET_MACOS_NATIVE_SHA == github.sha
+    environment: rocket-smoke
+    runs-on: macos-15
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+          fetch-depth: 1
+          submodules: false
+          lfs: false
+      - run: python3 -I -S -B tools/ci/policy.py --active
+      - run: python3 -I -S -B tools/ci/smoke.py macos-native --trusted-fixtures
