@@ -16,6 +16,7 @@ from time import monotonic
 
 from rocket_native import capabilities
 from . import TARGETS, example, inspect_argv, prepare, safe_text, summary
+from .vm import RAM_CHOICES, guest_output, guest_summary, prepare_guest, vm_available
 
 WHITE, PANEL = "#ffffff", "#f5f7fb"
 INK, MUTED, LINE = "#161c28", "#536174", "#dce1eb"
@@ -42,6 +43,11 @@ class Desktop:
         self.arguments = tk.StringVar(root, "[]")
         self.timeout = tk.StringVar(root, "30")
         self.confirmed = tk.BooleanVar(root, False)
+        self.vm_mode = False
+        self.can_vm = vm_available(self.host)
+        self.tools = tk.StringVar(root)
+        self.ram = tk.StringVar(root, "2048")
+        self.vm_timeout = tk.StringVar(root, "30")
 
         installed = set(font.families(root))
         self.face = next((name for name in ("Inter", "Segoe UI", "Helvetica Neue", "DejaVu Sans")
@@ -63,8 +69,13 @@ class Desktop:
         launch.grid(row=0, column=0, sticky="nsew")
         output = tk.Frame(container, bg=PANEL, padx=28, pady=24)
         output.grid(row=0, column=1, sticky="nsew")
+        self.native_panel = launch
+        self.vm_panel = tk.Frame(container, bg=WHITE, padx=32, pady=24)
         self._launch(launch)
+        self._guest(self.vm_panel)
         self._output(output)
+        for variable in (self.tools, self.ram, self.vm_timeout):
+            variable.trace_add("write", self._vm_edited)
         for variable in (self.path, self.arguments, self.timeout):
             variable.trace_add("write", self._edited)
         self.confirmed.trace_add("write", self._refresh)
@@ -86,6 +97,8 @@ class Desktop:
         style.configure("TButton", font=self.bold, padding=(9, 8), background=WHITE,
                         bordercolor=LINE, lightcolor=WHITE, darkcolor=WHITE, foreground=INK)
         style.map("TButton", background=[("active", TINT)], bordercolor=[("focus", ACCENT)])
+        style.configure("Active.TButton", background=TINT, foreground=ACCENT,
+                        bordercolor=ACCENT, lightcolor=TINT, darkcolor=TINT)
         style.configure("Link.TButton", font=(self.face, -12, "bold"), padding=(4, 4),
                         background=WHITE, foreground=ACCENT, bordercolor=WHITE)
         style.configure("Run.TButton", background=ACCENT, foreground=WHITE,
@@ -96,6 +109,10 @@ class Desktop:
         style.configure("TCheckbutton", background=WHITE, foreground=INK, font=self.normal,
                         indicatorbackground=WHITE, indicatorforeground=ACCENT, indicatorsize=17)
         style.map("TCheckbutton", background=[("active", WHITE)])
+        style.configure("TCombobox", foreground=INK, padding=(8, 5), bordercolor=LINE,
+                        background=WHITE, arrowcolor=INK, lightcolor=WHITE, darkcolor=WHITE)
+        style.map("TCombobox", fieldbackground=[("readonly", WHITE)],
+                  bordercolor=[("focus", ACCENT)])
         style.configure("Vertical.TScrollbar", background=LINE, troughcolor=WHITE,
                         bordercolor=WHITE, lightcolor=LINE, darkcolor=LINE, arrowsize=12)
         style.configure("TEntry", padding=(8, 9), foreground=INK, bordercolor=LINE,
@@ -112,7 +129,13 @@ class Desktop:
         header.pack(fill="x")
         logo(header).pack(side="left")
         self._label(header, "Rocket", 23, bold=True).pack(side="left", padx=(9, 18))
-        self._label(header, "Desktop tester", 14, MUTED).pack(side="left")
+        self.native_tab = ttk.Button(header, text="Native app", command=lambda: self.switch(False),
+                                     style="Active.TButton")
+        self.native_tab.pack(side="left", padx=(10, 4))
+        self.vm_tab = ttk.Button(header, text="Linux VM" if self.can_vm else "Linux VM unavailable",
+                                 command=lambda: self.switch(True),
+                                 state="normal" if self.can_vm else "disabled")
+        self.vm_tab.pack(side="left")
         host = f"{TARGETS.get(self.target, 'Unknown')}  /  {self.host['arch']}"
         self._label(header, host, 13, bold=True).pack(side="right")
         self._label(header, "Local host", 13, MUTED).pack(side="right", padx=(0, 10))
@@ -169,6 +192,68 @@ class Desktop:
         self.inputs = [self.sample, self.path_entry, self.pick, self.args_entry,
                        self.limit_entry, self.inspect, self.trust]
 
+    def _guest(self, panel):
+        self._label(panel, "Linux VM check", 26, bold=True).pack(fill="x")
+        self._label(panel, "Run Rocket’s built-in diagnostic in a fresh Linux guest. "
+                    "This mode cannot launch your own apps.", 14, MUTED, wraplength=392).pack(
+            fill="x", pady=(10, 18))
+        self._label(panel, "Prepared tools folder", bold=True).pack(fill="x")
+        select = tk.Frame(panel, bg=WHITE)
+        select.pack(fill="x", pady=(7, 4))
+        self.tools_entry = ttk.Entry(select, textvariable=self.tools, font=self.code, width=8)
+        self.tools_entry.pack(side="left", fill="x", expand=True)
+        self.tools_pick = ttk.Button(select, text="Browse…", command=self.browse)
+        self.tools_pick.pack(side="left", padx=(8, 0))
+        self._label(panel, "Select a local Rocket cache. No downloads or installs.", 12, MUTED,
+                    wraplength=386).pack(fill="x")
+        fields = tk.Frame(panel, bg=WHITE)
+        fields.pack(fill="x", pady=(17, 8))
+        fields.columnconfigure(0, weight=1)
+        self._label(fields, "Guest RAM (MiB)", bold=True).grid(row=0, column=0, sticky="w")
+        self._label(fields, "VM limit (sec)", bold=True).grid(row=0, column=1, sticky="w")
+        self.memory = ttk.Combobox(fields, textvariable=self.ram, values=RAM_CHOICES,
+                                   state="readonly", font=self.code, width=7)
+        self.memory.grid(row=1, column=0, sticky="nsew", padx=(0, 12), pady=(7, 0))
+        self.vm_limit = ttk.Entry(fields, textvariable=self.vm_timeout, font=self.code, width=10)
+        self.vm_limit.grid(row=1, column=1, sticky="ew", pady=(7, 0))
+        self._label(panel, "The 1–120 second limit starts after setup. Guest RAM "
+                    "is separate from host memory usage.", 12, MUTED, wraplength=386).pack(fill="x")
+        self.vm_notice = self._label(panel, "", 13, RED, wraplength=386)
+        self.vm_notice.pack(fill="x", pady=(10, 0))
+        self.vm_run = ttk.Button(panel, text="Run VM check      F5", command=self.launch,
+                                 style="Run.TButton")
+        self.vm_run.pack(side="bottom", fill="x", pady=(12, 0))
+        self._label(panel, "Offline  ·  1 virtual CPU  ·  No host shares", 13, MUTED).pack(
+            side="bottom", fill="x")
+        self.vm_inputs = [self.tools_entry, self.tools_pick, self.memory, self.vm_limit]
+
+    def switch(self, guest):
+        if self.running or guest == self.vm_mode or (guest and not self.can_vm):
+            return
+        self.vm_mode = guest
+        self.confirmed.set(False)
+        self.native_tab.configure(style="TButton" if guest else "Active.TButton")
+        self.vm_tab.configure(style="Active.TButton" if guest else "TButton")
+        self.notice.configure(text="")
+        self.vm_notice.configure(text="")
+        self.vm_panel.grid_remove()
+        self.native_panel.grid_remove()
+        (self.vm_panel if guest else self.native_panel).grid(row=0, column=0, sticky="nsew")
+        (self.tools_entry if guest else self.path_entry).focus_set()
+        self.run_label.configure(text="Run details")
+        self.state.configure(text="Ready for a VM check" if guest else "Ready to test", fg=INK)
+        self.detail.configure(text="Pick a prepared folder. Rocket verifies its files before boot."
+                              if guest else "Choose your own app or load the local example. "
+                              "Nothing runs until you confirm.")
+        self.labels[0].configure(text="Guest exit" if guest else "Exit code")
+        self.labels[1].configure(text="Boot to exit" if guest else "Elapsed")
+        self.metrics[0].configure(text="—")
+        self.metrics[1].configure(text="—")
+        self.metrics[2].configure(text="QEMU TCG" if guest else "Native")
+        self.output_title.configure(text="VM measurements and log" if guest else "Process output")
+        self._log("No output yet.")
+        self._refresh()
+
     def _output(self, panel):
         self.run_label = self._label(panel, "Run details", 14, MUTED, True)
         self.run_label.pack(fill="x", pady=(6, 0))
@@ -180,14 +265,18 @@ class Desktop:
         values = tk.Frame(panel, bg=PANEL)
         values.pack(fill="x")
         self.metrics = []
+        self.labels = []
         for i, label in enumerate(("Exit code", "Elapsed", "Runner")):
             values.columnconfigure(i, weight=1, uniform="metric")
-            self._label(values, label, 12, MUTED).grid(row=0, column=i, sticky="w")
+            heading = self._label(values, label, 12, MUTED)
+            heading.grid(row=0, column=i, sticky="w")
+            self.labels.append(heading)
             widget = self._label(values, "Native" if i == 2 else "—", 16, INK, True)
             widget.grid(row=1, column=i, sticky="w", pady=(4, 0))
             self.metrics.append(widget)
         tk.Frame(panel, bg=LINE, height=1).pack(fill="x", pady=20)
-        self._label(panel, "Process output", 14, bold=True).pack(fill="x", pady=(0, 10))
+        self.output_title = self._label(panel, "Process output", 14, bold=True)
+        self.output_title.pack(fill="x", pady=(0, 10))
         well = tk.Frame(panel, bg=WHITE)
         well.pack(expand=True, fill="both")
         scroll = ttk.Scrollbar(well, orient="vertical", takefocus=False)
@@ -216,7 +305,9 @@ class Desktop:
     def _log(self, message="", result=None):
         self.logs.configure(state="normal")
         self.logs.delete("1.0", "end")
-        if result is not None:
+        if self.vm_mode and result is not None:
+            self.logs.insert("end", guest_output(result), ())
+        elif result is not None:
             for stream in ("stdout", "stderr"):
                 if not result.get(stream) and not result.get(stream + "_truncated"):
                     continue
@@ -235,12 +326,20 @@ class Desktop:
         self.confirmed.set(False)
         self.notice.configure(text="")
 
+    def _vm_edited(self, *_):
+        self.vm_notice.configure(text="")
+        self._refresh()
+
     def _refresh(self, *_):
         enabled = self.confirmed.get() and not self.running and self.host["available"]
-        self.run.configure(state="normal" if enabled else "disabled")
+        self.run.configure(state="normal" if enabled and not self.vm_mode else "disabled")
+        vm_enabled = self.vm_mode and self.can_vm and not self.running and self.tools.get()
+        self.vm_run.configure(state="normal" if vm_enabled else "disabled")
+        self.native_tab.configure(state="disabled" if self.running else "normal")
+        self.vm_tab.configure(state="disabled" if self.running or not self.can_vm else "normal")
 
     def fill_example(self):
-        if not self.running:
+        if not self.running and not self.vm_mode:
             try:
                 path, args = example()
                 self.path.set(path)
@@ -251,7 +350,13 @@ class Desktop:
                 self.notice.configure(text=str(exc))
 
     def browse(self):
-        if not self.running:
+        if not self.running and self.vm_mode:
+            folder = filedialog.askdirectory(parent=self.root, mustexist=True,
+                                              title="Select prepared Rocket tools")
+            if folder and not self.running and self.vm_mode:
+                self.tools.set(folder)
+                self.memory.focus_set()
+        elif not self.running:
             path = filedialog.askopenfilename(parent=self.root, title="Select trusted executable")
             if path and not self.running:
                 self.path.set(path)
@@ -260,7 +365,7 @@ class Desktop:
         return "break"
 
     def review(self):
-        if self.running:
+        if self.running or self.vm_mode:
             return "break"
         try:
             argv = inspect_argv(self.path.get(), self.arguments.get())
@@ -305,23 +410,36 @@ class Desktop:
         if self.running:
             return "break"
         try:
-            request = prepare(self.host, self.target, self.path.get(), self.arguments.get(),
-                              self.timeout.get(), self.confirmed.get())
+            if self.vm_mode:
+                request = prepare_guest(self.host, self.tools.get(), self.ram.get(),
+                                        self.vm_timeout.get())
+            else:
+                request = prepare(self.host, self.target, self.path.get(), self.arguments.get(),
+                                  self.timeout.get(), self.confirmed.get())
         except ValueError as exc:
-            self.notice.configure(text=str(exc))
+            (self.vm_notice if self.vm_mode else self.notice).configure(text=str(exc))
             return "break"
         self.running = True
         self.confirmed.set(False)
         self.notice.configure(text="")
-        for item in self.inputs:
+        self.vm_notice.configure(text="")
+        for item in self.vm_inputs if self.vm_mode else self.inputs:
             item.configure(state="disabled")
-        name = Path(request.argv[0]).name
-        self.run_label.configure(text="Last run  /  " + (name if len(name) <= 24 else "…" + name[-23:]))
-        self.state.configure(text="Running…", fg=ACCENT)
-        self.detail.configure(text=f"Local process with a {request.seconds} second time limit.")
+        if self.vm_mode:
+            self.run_label.configure(text="Last run  /  Linux diagnostic")
+            self.state.configure(text="Checking guest…", fg=ACCENT)
+            self.detail.configure(text=f"Preparing the guest and running the bundled app. "
+                                  f"VM limit: {request.seconds} s.")
+            self.labels[1].configure(text="Total so far")
+            self._log("Waiting for verified guest output.")
+        else:
+            name = Path(request.argv[0]).name
+            self.run_label.configure(text="Last run  /  " + (name if len(name) <= 24 else "…" + name[-23:]))
+            self.state.configure(text="Running…", fg=ACCENT)
+            self.detail.configure(text=f"Local process with a {request.seconds} second time limit.")
+            self._log("Waiting for the process to finish.")
         self.metrics[0].configure(text="—")
         self.metrics[1].configure(text="0 ms")
-        self._log("Waiting for the process to finish.")
         self.started = monotonic()
         try:
             Thread(target=self._worker, args=(request,), name="rocket-desktop-runner").start()
@@ -346,24 +464,34 @@ class Desktop:
             self.root.after(80, self.poll)
             return
         self.running = False
-        for item in self.inputs:
-            item.configure(state="normal")
+        for item in self.vm_inputs if self.vm_mode else self.inputs:
+            item.configure(state="readonly" if item is self.memory else "normal")
         self._refresh()
         self.notice.configure(text="")
-        title, detail = summary(result)
-        ok = result["status"] == "exited" and result["exit_code"] == 0
+        self.vm_notice.configure(text="")
+        if self.vm_mode:
+            title, detail, ok = guest_summary(result)
+            self.labels[1].configure(text="Boot to exit")
+            self.metrics[0].configure(text=result.get("guest_exit_code", "—"))
+            ms = result.get("boot_to_exit_ms")
+            self._log(result=result)
+            self.vm_run.focus_set()
+        else:
+            title, detail = summary(result)
+            ok = result["status"] == "exited" and result["exit_code"] == 0
+            self.metrics[0].configure(text=result.get("exit_code", "—"))
+            ms = result.get("elapsed_ms")
+            self._log(result=result)
+            self.trust.focus_set()
         self.state.configure(text=title, fg=GREEN if ok else RED)
         self.detail.configure(text=detail)
-        self.metrics[0].configure(text=result.get("exit_code", "—"))
-        ms = result.get("elapsed_ms")
         self.metrics[1].configure(text="—" if ms is None else (
             f"{ms:.1f} ms" if ms < 1000 else f"{ms / 1000:.2f} s"))
-        self._log(result=result)
-        self.trust.focus_set()
 
     def close(self):
         if self.running:
-            self.notice.configure(text="Wait for the process to finish or reach its time limit.")
+            (self.vm_notice if self.vm_mode else self.notice).configure(
+                text="Wait for the current test to finish or reach its limit.")
         else:
             self.root.destroy()
 
