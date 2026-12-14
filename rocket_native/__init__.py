@@ -8,6 +8,7 @@ import platform
 import signal
 import subprocess
 import time
+from collections.abc import Callable
 from pathlib import Path
 
 _MAX_LOG = 1_048_576  # Raw bytes per stream. Always drain, even with a zero cap.
@@ -76,22 +77,46 @@ def _stop(child: subprocess.Popen) -> None:
     child.wait(timeout=2)
 
 
-def _collect(child: subprocess.Popen, deadline: float, limit: int) -> dict:
+class _CancelCheckError(Exception):
+    """A local UI's cancellation check failed. Never return its message."""
+
+
+def _cancelled(check: Callable[[], bool] | None) -> bool:
+    if check is None:
+        return False
+    try:
+        answer = check()
+    except Exception:
+        raise _CancelCheckError from None
+    if type(answer) is not bool:
+        raise _CancelCheckError
+    return answer
+
+
+def _collect(
+    child: subprocess.Popen, deadline: float, limit: int,
+    cancel_requested: Callable[[], bool] | None,
+) -> dict:
     pipes = {"stdout": child.stdout, "stderr": child.stderr}
     kept = {name: bytearray() for name in pipes}
     totals = {name: 0 for name in pipes}
     pending = set(pipes)
-    timed_out = False
+    status = "exited"
     drain_until = None
     if os.name != "nt":
         for pipe in pipes.values():
             os.set_blocking(pipe.fileno(), False)
 
     while True:
-        now = time.monotonic()
-        if child.poll() is None and now >= deadline:
-            timed_out = True
-            _stop(child)
+        # Observe completion first. Never signal an already reaped group:
+        # its numeric ID could belong to another job by then.
+        if child.poll() is None:
+            if time.monotonic() >= deadline:
+                status = "timed_out"
+                _stop(child)
+            elif _cancelled(cancel_requested):
+                status = "cancelled"
+                _stop(child)
         if child.returncode is not None and drain_until is None:
             drain_until = time.monotonic() + 0.25
 
@@ -114,10 +139,12 @@ def _collect(child: subprocess.Popen, deadline: float, limit: int) -> dict:
             time.sleep(0.005)
 
     info = {
-        "status": "timed_out" if timed_out else "exited",
+        "status": status,
         "exit_code": child.returncode,
         "streams_closed": not pending,
     }
+    if status == "cancelled":
+        info["started"] = True
     for name in pipes:
         info[name] = kept[name].decode("utf-8", errors="replace")
         info[name + "_bytes"] = totals[name]
@@ -133,8 +160,9 @@ def run_native(
     target_arch: str | None = None,
     timeout_s: float = 30,
     log_bytes: int = 65_536,
+    cancel_requested: Callable[[], bool] | None = None,
 ) -> dict:
-    """Run an expressly trusted foreground program. No shell, VM, or isolation."""
+    """Run a trusted foreground app. For cancellation pass a local Event.is_set."""
     host = capabilities()
     start = time.monotonic()
 
@@ -162,6 +190,8 @@ def run_native(
         return result("refused", reason="invalid_limits")
     if not isinstance(argv, (list, tuple)) or not argv:
         return result("refused", reason="invalid_argv")
+    if cancel_requested is not None and not callable(cancel_requested):
+        return result("refused", reason="invalid_cancel_check")
     args = tuple(argv)
     if any(not isinstance(arg, str) or "\0" in arg for arg in args):
         return result("refused", reason="invalid_argv")
@@ -176,16 +206,26 @@ def run_native(
     try:
         if not program.is_file():
             return result("refused", reason="not_a_file")
+        if _cancelled(cancel_requested):
+            return result(
+                "cancelled", started=False, exit_code=None, streams_closed=True,
+                stdout="", stderr="", stdout_bytes=0, stderr_bytes=0,
+                stdout_truncated=False, stderr_truncated=False,
+            )
         child = subprocess.Popen(
             args, shell=False, stdin=subprocess.DEVNULL,
             stdout=subprocess.PIPE, stderr=subprocess.PIPE, bufsize=0,
             env=_environment(), start_new_session=os.name != "nt",
         )
+    except _CancelCheckError:
+        return result("runner_error", reason="cancel_check_failed")
     except (OSError, ValueError) as exc:
         return result("launch_error", errno=getattr(exc, "errno", None))
 
     try:
-        return result(**_collect(child, start + timeout_s, log_bytes))
+        return result(**_collect(child, start + timeout_s, log_bytes, cancel_requested))
+    except _CancelCheckError:
+        return result("runner_error", reason="cancel_check_failed")
     except (OSError, subprocess.TimeoutExpired) as exc:
         return result("runner_error", errno=getattr(exc, "errno", None))
     finally:

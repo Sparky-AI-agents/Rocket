@@ -5,10 +5,45 @@ from __future__ import annotations
 import argparse
 import json
 import math
+import signal
 import statistics
 import sys
+import threading
 
 from . import capabilities, run_native
+
+
+def _run_command(args) -> tuple[dict, int]:
+    interrupted = None
+
+    def request_stop(signum, _frame):
+        # Do not take locks, raise, or touch Popen inside a signal handler.
+        nonlocal interrupted
+        if interrupted is None:
+            interrupted = signum
+
+    saved = {}
+    try:
+        if threading.current_thread() is threading.main_thread():
+            signals = [signal.SIGINT, signal.SIGTERM]
+            if hasattr(signal, "SIGHUP"):
+                signals.append(signal.SIGHUP)
+            for sig in signals:
+                saved[sig] = signal.signal(sig, request_stop)
+        app = args.argv[1:] if args.argv[:1] == ["--"] else args.argv
+        result = run_native(
+            app, target_os=args.os, target_arch=args.arch, trusted=args.trusted,
+            timeout_s=args.timeout, log_bytes=args.log_bytes,
+            cancel_requested=lambda: interrupted is not None,
+        )
+    finally:
+        for sig, handler in saved.items():
+            signal.signal(sig, handler)
+    if result["status"] == "cancelled":
+        return result, 128 + (interrupted or signal.SIGINT)
+    if result["status"] == "exited" and result["exit_code"] == 0:
+        return result, 0
+    return result, {"timed_out": 124, "refused": 2}.get(result["status"], 1)
 
 
 def benchmark(count: int) -> dict:
@@ -65,14 +100,7 @@ def main(argv=None) -> int:
         result = benchmark(args.runs)
         code = 0 if result["status"] == "benchmarked" else 2
     else:
-        app = args.argv[1:] if args.argv[:1] == ["--"] else args.argv
-        result = run_native(
-            app, target_os=args.os, target_arch=args.arch, trusted=args.trusted,
-            timeout_s=args.timeout, log_bytes=args.log_bytes,
-        )
-        code = {"timed_out": 124, "refused": 2}.get(result["status"], 1)
-        if result["status"] == "exited" and result["exit_code"] == 0:
-            code = 0
+        result, code = _run_command(args)
     print(json.dumps(result, sort_keys=True))
     return code
 
