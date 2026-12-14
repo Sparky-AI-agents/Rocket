@@ -98,6 +98,20 @@ class SourcePreview(unittest.TestCase):
             with self.archive() as z:
                 self.assertIn(f"{preview.BUNDLE}/{required}", z.namelist())
 
+    def test_integrated_preview_carries_the_checks_named_in_its_guides(self):
+        for name in ("tests/test_archive_vm.py", "tests/test_report.py"):
+            (self.root / name).write_text("# check")
+            with self.assertRaisesRegex(ValueError, "Missing source"):
+                preview.build(self.root)
+            (self.root / name).unlink()
+        for name in preview.OPTIONAL:
+            (self.root / name).write_text("# reviewed optional source")
+        with self.archive() as z:
+            for name in ("tests/test_archive_vm.py", "tests/test_native_cancellation.py",
+                         "tests/test_report.py", "tests/test_vm_preparation_cli.py",
+                         "docs/result-evidence.md"):
+                self.assertEqual(z.read(f"{preview.BUNDLE}/{name}"), b"# reviewed optional source")
+
     @unittest.skipUnless(sys.platform == "linux", "Linux preview launcher")
     def test_launcher_from_elsewhere_passes_literal_arguments(self):
         script = self.root / "rocket_preview.py"

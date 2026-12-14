@@ -47,7 +47,9 @@ python3 -I -B rocket_preview.py cli run --backend qemu-tcg --os linux \
   --arch x86_64 --tools "$HOME/.rocket-linux-test-v1" --fixture pass --ram-mib 2048
 ```
 
-The guest runs **only** a fixed, offline Linux diagnostic. Its configured RAM
+In VM mode the desktop and launcher run only fixed, offline diagnostics.
+The direct VM CLI can also run the fixed gzip exercise when that source and
+its static zlib dependency are available. The configured guest RAM
 is not a whole-machine memory limit. A zero emulator exit alone is not proof
 of a passing guest app. No Windows or macOS guest or host support is claimed
 for this preview. See [dispatcher results](dispatch.md) and [native limits](native.md).
@@ -69,6 +71,9 @@ explicit source list, sorted paths, fixed timestamps, regular files and
 uncompressed entries for reproducibility. It includes the root MIT license,
 launcher, guides, source tests, guest C source and package hash manifest,
 not built tools, downloaded packages, caches, screenshots or app data.
-If present, the shared outcome checker and guest archive fixture source are included.
+If present, the bundle also includes the shared result checker, its guide,
+the fixed gzip fixture, and source tests for those features, native cancellation
+and explicit VM preparation. Check SHA256SUMS to confirm which tests are
+present before relying on a filtered test command: zero tests proves nothing.
 Review allowlisted source text before distributing it: an allowlist is not
 a secret scanner. The code and tests do not require new runner capacity.
