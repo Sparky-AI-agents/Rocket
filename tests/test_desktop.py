@@ -55,11 +55,23 @@ class TestContract(unittest.TestCase):
         self.assertEqual(safe_text("\x1b[1mOK\n\t\x00\u202e"), r"\x1b[1mOK" + "\n\t" + r"\x00\u202e")
 
     def test_result_labels_do_not_claim_gui_rendered(self):
-        label, note = summary({"status": "exited", "exit_code": 0})
+        raw = dict(backend="native", os="linux", arch="x86_64", status="exited",
+                   exit_code=0, elapsed_ms=1)
+        label, note = summary(raw)
+        for change in (dict(exit_code=False), dict(elapsed_ms=None), dict(isolated=True),
+                       dict(status="cancelled", started=True)):
+            self.assertNotEqual(summary({**raw, **change})[0], label)
         self.assertEqual(label, "Exited normally")
         self.assertIn("not checked", note)
         for status in ("refused", "launch_error", "runner_error", "timed_out", "exited"):
             self.assertNotEqual(summary({"status": status, "exit_code": 2, "reason": "x"})[0], label)
+
+    def test_wrong_native_target_cannot_be_reported_as_exited(self):
+        raw = dict(backend="native", os="linux", arch="arm64", status="exited",
+                   exit_code=0, elapsed_ms=1)
+        with patch("rocket_native.run_native", return_value=raw):
+            request = Request("linux", "x86_64", (sys.executable,), 1)
+            self.assertEqual(request.execute(), {"status": "runner_error"})
 
     def test_example_never_forks_a_frozen_frontend(self):
         with patch.object(sys, "frozen", True, create=True), self.assertRaises(ValueError):
@@ -139,6 +151,20 @@ class TestDesktop(unittest.TestCase):
         self.assertFalse(ui.confirmed.get())
         self.assertTrue(ui.run.instate(["disabled"]))
 
+    def test_malformed_native_completion_does_not_turn_green(self):
+        from rocket_desktop.__main__ import RED
+        ui = self.desktop
+        raw = dict(backend="native", os="linux", arch="x86_64", status="exited",
+                   exit_code=False, elapsed_ms="unknown")
+        with patch.object(Request, "execute", return_value=raw):
+            ui.sample.invoke()
+            ui.trust.invoke()
+            ui.run.invoke()
+            self.wait()
+        self.assertEqual(ui.state["text"], "Runner error")
+        self.assertEqual(str(ui.state["fg"]), RED)
+        self.assertEqual(str(ui.metrics[0]["text"]), "—")
+
     def test_worker_off_ui_thread_and_close_guard(self):
         ui = self.desktop
         started, finish = Event(), Event()
@@ -148,7 +174,8 @@ class TestDesktop(unittest.TestCase):
             callers.append(get_ident())
             started.set()
             finish.wait(2)
-            return {"status": "timed_out", "exit_code": -9, "stdout": "\x1b",
+            return {"backend": "native", "os": "linux", "arch": "x86_64",
+                    "status": "timed_out", "exit_code": -9, "stdout": "\x1b",
                     "stdout_truncated": True, "stderr": "details"}
 
         with patch.object(Request, "execute", side_effect=stand_in) as execute:

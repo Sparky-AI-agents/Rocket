@@ -6,6 +6,7 @@ from dataclasses import dataclass
 from importlib.util import find_spec
 from pathlib import Path
 
+from rocket_report import project
 from . import safe_text
 
 RAM_CHOICES = ("256", "512", "1024", "2048")
@@ -29,8 +30,26 @@ class GuestCheck:
             from rocket_linux_vm import run_smoke
         except (ImportError, OSError, ValueError):
             return {"status": "unavailable", "reason": "backend_not_ready"}
-        return run_smoke(self.tools, fixture="pass", ram_mib=self.ram_mib,
-                         timeout_s=self.seconds)
+        result = run_smoke(self.tools, fixture="pass", ram_mib=self.ram_mib,
+                           timeout_s=self.seconds)
+        return checked_guest(result, self)
+
+
+def checked_guest(result, request=None):
+    """Only the requested Linux diagnostic and RAM profile can complete."""
+    if result == {"status": "unavailable", "reason": "backend_not_ready"}:
+        return result  # The optional backend did not load, so no runner record exists.
+    try:
+        evidence = project(result)
+    except ValueError:
+        return {"status": "boot_error"}
+    if evidence["backend"] != "qemu-tcg":
+        return {"status": "boot_error"}
+    if evidence["status"] in ("passed", "failed"):
+        if evidence["fixture"] != "pass" or (
+                request and evidence["configured_guest_mib"] != request.ram_mib):
+            return {"status": "boot_error"}
+    return result
 
 
 def prepare_guest(host: dict, tools: str, ram_mib: str, timeout: str) -> GuestCheck:
@@ -49,10 +68,9 @@ def prepare_guest(host: dict, tools: str, ram_mib: str, timeout: str) -> GuestCh
 
 def guest_summary(result: dict) -> tuple[str, str, bool]:
     """Emulator exit zero by itself never counts as an app pass."""
+    result = checked_guest(result)
     status = result.get("status")
-    if (status == "passed" and result.get("backend") == "qemu-tcg"
-            and result.get("fixture") == "pass"
-            and result.get("guest_exit_code") == 0 and result.get("qemu_exit_code") == 0):
+    if status == "passed":
         return "VM check passed", "Linux booted, the bundled app passed and the VM shut down.", True
     if status == "timed_out":
         return "VM time limit reached", "QEMU was stopped. The guest result is unknown.", False
@@ -68,7 +86,7 @@ def guest_summary(result: dict) -> tuple[str, str, bool]:
             "linux_amd64_required": "Use a Linux x86_64 host for this check.",
             "unsupported_profile": "Check the guest memory and VM time limit.",
             "backend_not_ready": "Check the optional VM backend installation.",
-        }.get(reason, "Check the tools directory and host dependencies.")
+        }.get(reason if type(reason) is str else None, "Check the tools directory and host dependencies.")
         return "VM unavailable", explanation, False
     return "VM check incomplete", "No verified guest result. Nothing was retried natively.", False
 
@@ -77,7 +95,7 @@ def guest_output(result: dict) -> str:
     """Distinguish allocated guest RAM, guest-visible RAM and emulator RSS."""
     def kib(name):
         n = result.get(name)
-        return "Not measured" if n is None else f"{n:,} KiB"
+        return f"{n:,} KiB" if type(n) is int and n >= 0 else "Not measured"
 
     ram = result.get("configured_guest_mib")
     return "\n".join([

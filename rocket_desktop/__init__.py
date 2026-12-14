@@ -8,6 +8,8 @@ from pathlib import Path
 import sys
 import unicodedata
 
+from rocket_report import project
+
 TARGETS = {"linux": "Linux", "windows": "Windows", "macos": "macOS"}
 EXAMPLE_ARGS = json.dumps(["-I", "-S", "-c", "print('Rocket ready!')"], separators=(",", ":"))
 LOG_LIMIT = 32_768
@@ -32,10 +34,25 @@ class Request:
     def execute(self) -> dict:
         from rocket_native import run_native
 
-        return run_native(
+        result = run_native(
             self.argv, target_os=self.target, target_arch=self.arch,
             trusted=True, timeout_s=self.seconds, log_bytes=LOG_LIMIT,
         )
+        return checked_native(result, self)
+
+
+def checked_native(result, request=None):
+    """A zero-like value or another target's exit must never turn the UI green."""
+    try:
+        evidence = project(result)
+    except ValueError:
+        return {"status": "runner_error"}
+    if evidence["backend"] != "native":
+        return {"status": "runner_error"}
+    if request and evidence["status"] in ("exited", "cancelled"):
+        if (evidence["os"], evidence["arch"]) != (request.target, request.arch):
+            return {"status": "runner_error"}
+    return result
 
 
 def inspect_argv(path: str, raw_args: str) -> tuple[str, ...]:
@@ -78,14 +95,19 @@ def example() -> tuple[str, str]:
 
 
 def summary(result: dict) -> tuple[str, str]:
+    result = checked_native(result)
     status, code = result["status"], result.get("exit_code")
     if status == "exited":
         return ("Exited normally" if code == 0 else "Nonzero exit",
                 "This is the process result. Window rendering was not checked.")
+    if status == "cancelled":
+        return "Cancelled", "No completed process result."
     if status == "timed_out":
         return "Time limit reached", "The foreground process was stopped."
     if status == "refused":
-        return "Not launched", result["reason"].replace("_", " ").capitalize() + "."
+        reason = result.get("reason")
+        text = reason.replace("_", " ").capitalize() if type(reason) is str else "Request refused"
+        return "Not launched", text + "."
     number = result.get("errno")
     return ("Launch failed" if status == "launch_error" else "Runner error",
             f"System error {number}." if number is not None else "Check the executable and try again.")

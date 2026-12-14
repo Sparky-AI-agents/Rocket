@@ -15,8 +15,9 @@ from threading import Thread
 from time import monotonic
 
 from rocket_native import capabilities
-from . import TARGETS, example, inspect_argv, prepare, safe_text, summary
-from .vm import RAM_CHOICES, guest_output, guest_summary, prepare_guest, vm_available
+from . import TARGETS, checked_native, example, inspect_argv, prepare, safe_text, summary
+from .vm import (RAM_CHOICES, checked_guest, guest_output, guest_summary, prepare_guest,
+                 vm_available)
 
 WHITE, PANEL = "#ffffff", "#f5f7fb"
 INK, MUTED, LINE = "#161c28", "#536174", "#dce1eb"
@@ -470,6 +471,7 @@ class Desktop:
         self.notice.configure(text="")
         self.vm_notice.configure(text="")
         if self.vm_mode:
+            result = checked_guest(result)
             title, detail, ok = guest_summary(result)
             self.labels[1].configure(text="Boot to exit")
             self.metrics[0].configure(text=result.get("guest_exit_code", "—"))
@@ -477,6 +479,7 @@ class Desktop:
             self._log(result=result)
             self.vm_run.focus_set()
         else:
+            result = checked_native(result)
             title, detail = summary(result)
             ok = result["status"] == "exited" and result["exit_code"] == 0
             self.metrics[0].configure(text=result.get("exit_code", "—"))

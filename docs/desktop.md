@@ -76,7 +76,11 @@ There are no user executables, command arguments, network interfaces, or
 shared directories in this guest. It is a diagnostic, not a general-purpose
 sandbox. A run only passes after a verified guest result and shutdown, not
 just a successful emulator exit. A missing tool, timeout, or incomplete
-result is never retried on the host.
+result is never retried on the host. The result must be for this exact Linux
+fixture and requested memory profile, with integer guest and emulator exits,
+a valid duration and consistent guest-visible RAM. The same evidence checks
+apply to the CLI reporter. A missing or inconsistent completion is shown as an
+error without a green result or a zero-exit badge.
 
 **Guest exit** belongs to the test program, not QEMU. **Boot to exit**
 excludes preparation. Configured guest RAM, guest-visible RAM and sampled
