@@ -41,7 +41,15 @@ SOURCES = (
     "tests/test_package_preview.py",
     "tools/package_preview.py",
 )
-OPTIONAL = ("rocket_report.py", "rocket_linux_vm/archive.c")
+OPTIONAL = (
+    "rocket_report.py",
+    "rocket_linux_vm/archive.c",
+    "docs/result-evidence.md",
+    "tests/test_report.py",
+    "tests/test_archive_vm.py",
+    "tests/test_native_cancellation.py",
+    "tests/test_vm_preparation_cli.py",
+)
 
 README = b"""# Rocket | Linux source preview 1
 
@@ -90,6 +98,13 @@ def build(root: Path) -> bytes:
         raise ValueError("Missing source: rocket_report.py")
     if b"archive.c" in payload["rocket_linux_vm/__init__.py"] and "rocket_linux_vm/archive.c" not in payload:
         raise ValueError("Missing source: rocket_linux_vm/archive.c")
+    for companion, source in (
+        ("docs/result-evidence.md", "rocket_report.py"),
+        ("tests/test_report.py", "rocket_report.py"),
+        ("tests/test_archive_vm.py", "rocket_linux_vm/archive.c"),
+    ):
+        if companion in payload and source not in payload:
+            raise ValueError(f"Missing source: {source}")
     payload["README.md"] = README
     payload["SHA256SUMS"] = "".join(
         f"{sha256(data).hexdigest()}  {path}\n" for path, data in sorted(payload.items())
