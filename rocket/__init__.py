@@ -5,7 +5,6 @@ from __future__ import annotations
 import os
 import platform
 import subprocess
-import tempfile
 from pathlib import Path
 
 from rocket_report import project, summarize
@@ -47,6 +46,9 @@ def _guest_check(tools):
         return "compiler_missing"
     if not Path(vm.__file__).with_name("fixture.c").is_file():
         return "fixture_missing"
+    # VM-only dependencies stay off the native CLI startup path.
+    import tempfile
+
     try:
         with tempfile.TemporaryDirectory() as scratch:
             vm.stage(Path(tools), Path(scratch))

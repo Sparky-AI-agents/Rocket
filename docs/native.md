@@ -120,3 +120,39 @@ p95 launch-to-exit milliseconds, and Linux getrusage high-water RSS in KiB for
 the controller and the largest waited-for child separately. These maxima may
 occur at different times and share pages. Do not add them or infer a total host,
 VM, or desktop memory requirement from this smoke test.
+
+### Comparing short jobs and busy pipes (Linux source checkout)
+
+On POSIX hosts with `poll`, the collector now wakes for pipe data or EOF rather
+than always sleeping for 5 ms. On Linux it can also wake on the direct child's
+exit via a pidfd, even if a descendant holds the pipes open. The time until
+the next cancellation check or exit check without a pidfd is still capped at
+5 ms while idle. Windows and systems without `poll` retain bounded sleeps.
+This doesn't change admission, output caps, child ownership or isolation.
+
+For a trusted Linux **source checkout** with a trusted `/usr/bin/printf` and
+Python interpreter (not the minimal preview archive), run:
+
+```sh
+python3 -I -B tools/measure_native.py --runs 25
+```
+
+Only three fixed workloads run: one printf, one short Python print, and Python
+writing 2 MiB to each pipe with only 257 bytes retained per stream. Every
+sample must exit successfully and report the expected output, byte counts
+and truncation. The JSON contains no application logs. One warmup per case
+and mode is reported separately and excluded from summary statistics.
+
+- `warm_api`: wall time for `rocket.run` in a reused Python controller.
+- `fresh_cli`: wall time to launch a new Python process for the preview CLI
+  and collect its result, including imports and output, excluding the outer
+  benchmark's JSON validation. This is **not** a cold OS file cache.
+- Peak KiB: controller and largest waited-for native child after the API
+  series, then largest waited-for child across **both** series. On Linux
+  these are process high-water marks, not per-sample allocations or totals.
+
+To compare revisions, copy the same benchmark script to both checkouts,
+use the same interpreter and host, and alternate the run order (A/B/B/A).
+Pool the raw `runs_ms` by mode and case before computing medians and p95.
+Results describe these trusted native jobs only, not a desktop, VM, foreign
+program, or memory limit. No caches are flushed and no app stays running.

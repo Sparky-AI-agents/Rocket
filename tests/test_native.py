@@ -2,14 +2,15 @@
 
 import json
 import os
+import select
 import subprocess
 import sys
 import time
 import unittest
 from pathlib import Path
-from unittest.mock import patch
+from unittest.mock import Mock, call, patch
 
-from rocket_native import capabilities, run_native
+from rocket_native import _collect, _wait, capabilities, run_native
 
 HERE = Path(__file__).resolve().parents[1]
 HOST = capabilities()["os"]
@@ -148,6 +149,74 @@ class Execution(unittest.TestCase):
     def test_timeout_even_when_output_pipes_close(self):
         report = fixture("import os,time;os.close(1);os.close(2);time.sleep(10)", timeout_s=0.15)
         self.assertEqual(report["status"], "timed_out")
+
+
+class Readiness(unittest.TestCase):
+    @unittest.skipUnless(hasattr(select, "poll"), "poll required")
+    def test_only_register_pending_streams_and_optional_child(self):
+        pipes = {"stdout": 10, "stderr": 11}
+        with patch("rocket_native.select.poll") as factory:
+            poller = factory.return_value
+            _wait(pipes, {"stderr"}, 2, 12, periodic=False)
+            self.assertEqual(poller.register.call_args_list,
+                             [call(11, select.POLLIN), call(12, select.POLLIN)])
+            poller.poll.assert_called_once_with(2000)
+            poller.reset_mock()
+            _wait(pipes, set(), 2, None, periodic=True)
+            poller.register.assert_not_called()
+            poller.poll.assert_called_once_with(5)
+            poller.reset_mock()
+            _wait(pipes, set(), 0.0005, 12, periodic=True)
+            poller.poll.assert_called_once_with(1)
+            poller.reset_mock()
+            _wait(pipes, set(), -0.001, 12, periodic=True)
+            poller.poll.assert_not_called()
+
+    def test_windows_retains_bounded_sleep(self):
+        with patch("rocket_native.os") as platform, patch("rocket_native.time.sleep") as sleep:
+            platform.name = "nt"
+            _wait({}, set(), 1, None, periodic=False)
+            _wait({}, set(), 0.001, None, periodic=True)
+            self.assertEqual(sleep.call_args_list, [call(0.005), call(0.001)])
+
+    @unittest.skipUnless(hasattr(select, "poll"), "poll required")
+    def test_pidfd_unavailable_with_early_pipe_close(self):
+        with patch("rocket_native.os.pidfd_open", create=True, side_effect=PermissionError), \
+                patch("rocket_native.time.sleep", side_effect=AssertionError("fixed sleep")):
+            record = fixture("import os,time;os.close(1);os.close(2);time.sleep(.03)",
+                             timeout_s=2)
+        self.assertEqual(record["status"], "exited")
+        self.assertEqual(record["exit_code"], 0)
+        self.assertIs(record["streams_closed"], True)
+
+    def test_exit_descriptor_closed_on_error(self):
+        child = Mock(pid=1, returncode=None)
+        with patch("rocket_native.os.pidfd_open", create=True, return_value=12), \
+                patch("rocket_native.os.close") as close, \
+                patch("rocket_native._pump", side_effect=OSError):
+            with self.assertRaises(OSError):
+                _collect(child, 0, 0, None)
+            close.assert_called_once_with(12)
+
+    @unittest.skipUnless(hasattr(select, "poll"), "poll required")
+    def test_exit_with_held_open_stream_is_bounded(self):
+        # Simulate a descendant holding one writer without orphaning a real process.
+        reader, writer = os.pipe()
+        with os.fdopen(reader, "rb", buffering=0) as out, os.fdopen(writer, "wb"), \
+                open(os.devnull, "rb") as err, \
+                patch("rocket_native.os.pidfd_open", create=True) as open_pid:
+            child = Mock(stdout=out, stderr=err, returncode=0)
+            child.poll.return_value = 0
+            start = time.monotonic()
+            record = _collect(child, start + 5, 257, None)
+            elapsed = time.monotonic() - start
+            open_pid.assert_not_called()
+        self.assertGreaterEqual(elapsed, 0.24)
+        self.assertLess(elapsed, 3)
+        self.assertEqual(record["status"], "exited")
+        self.assertFalse(record["streams_closed"])
+        self.assertTrue(record["stdout_truncated"])
+        self.assertFalse(record["stderr_truncated"])
 
 
 class CommandLine(unittest.TestCase):
