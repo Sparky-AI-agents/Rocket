@@ -59,7 +59,7 @@ Each command prints one JSON object with `schema: "rocket.local.v1"` and a
 | 0 | listed | Inventory collected; individual backends can be unavailable. |
 | 0 | passed | Native program exited zero, or the fixed VM pass fixture was verified. |
 | 1 | failed | App exited nonzero; see `app_exit_code`. |
-| 2 | refused, unavailable, error | Invalid request, incompatible/unconfigured target, or no reliable app result. |
+| 2 | refused, unavailable, cancelled, error | Invalid request, incompatible/unconfigured target, or no reliable app result. |
 | 124 | timed_out | Runner deadline expired. An app that itself exits 124 is a failure (CLI exit 1). |
 
 A parsed run includes `backend`, `mode`, `os`, `arch`, `reason`,
@@ -68,6 +68,21 @@ or null). Usage errors return `refused` with `reason: "invalid_arguments"`.
 Treat output as sensitive plain text, not display markup. The `--timeout`
 option is an integer from 1–120 seconds, default 30. It applies to the native
 runner or QEMU itself, not guest compilation or VM preparation.
+
+## Result evidence
+
+A native `passed` status means **process exit zero only**. It does not prove
+that a window rendered, that an app behaved correctly, or that it was isolated.
+A VM completion requires integer guest and emulator exits, QEMU zero, matching
+fixture and guest memory, valid guest-visible RAM and elapsed time. Missing or
+conflicting evidence returns an error with no raw detail. A cancelled process
+is never a completed app, even if it raced to exit zero.
+
+The normal CLI can include sensitive logs. For metadata only, use
+`python3 -m rocket_report < run.json` on one complete run record, not an
+extracted `detail`. It emits validated fields without commands or logs and
+labels native runs as host processes. A successful report command means the
+evidence is consistent, not that the application passed.
 
 ## Tests
 
