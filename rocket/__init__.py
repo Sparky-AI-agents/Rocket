@@ -8,6 +8,8 @@ import subprocess
 import tempfile
 from pathlib import Path
 
+from rocket_report import project, summarize
+
 SCHEMA = "rocket.local.v1"
 NATIVE = "native"
 VM = "qemu-tcg"
@@ -77,24 +79,17 @@ def inventory(tools=None) -> dict:
 
 
 def _outcome(raw, backend, fixture, ram_mib):
-    status = raw.get("status")
-    if status in ("refused", "unavailable", "timed_out"):
+    evidence = project(raw)
+    status, code = evidence["status"], evidence["exit_code"]
+    if status in ("refused", "unavailable", "timed_out", "cancelled"):
         return status, None, raw.get("reason")
     if backend == NATIVE and status == "exited":
-        code = raw.get("exit_code")
-        if type(code) is int:
-            return ("passed" if code == 0 else "failed"), code, None
+        return ("passed" if code == 0 else "failed"), code, None
     if backend == VM and status in ("passed", "failed"):
-        code = raw.get("guest_exit_code")
-        if (type(code) is int and 0 <= code <= 255
-                and (code == 0) == (status == "passed")
-                and raw.get("qemu_exit_code") == 0 and raw.get("fixture") == fixture
-                and raw.get("configured_guest_mib") == ram_mib
-                and not (fixture == "fail" and code == 0)):
-            return status, code, None
-    if status in ("exited", "passed", "failed"):
-        return "error", None, "incomplete_result"
-    return "error", None, status or "incomplete_result"
+        if evidence["fixture"] != fixture or evidence["configured_guest_mib"] != ram_mib:
+            raise ValueError("mismatched guest request")
+        return status, code, None
+    return "error", None, status
 
 
 def run(*, backend: str, target_os: str, target_arch: str, argv=None, trusted=False,
@@ -143,7 +138,9 @@ def run(*, backend: str, target_os: str, target_arch: str, argv=None, trusted=Fa
                 return stop("tools_not_configured", "unavailable")
             if not isinstance(tools, (str, Path)):
                 return stop("invalid_tools")
-            if fixture not in ("pass", "fail"):
+            if ram_mib is not None and (type(ram_mib) is not int or ram_mib not in (256, 512, 1024, 2048)):
+                return stop("unsupported_profile")
+            if type(fixture) is not str or fixture not in ("pass", "fail"):
                 return stop("fixed_fixture_required")
             vm = _linux_vm()
             if vm is None:
@@ -161,10 +158,21 @@ def run(*, backend: str, target_os: str, target_arch: str, argv=None, trusted=Fa
         return stop("incomplete_result", "error")
     if (raw.get("backend"), raw.get("os"), raw.get("arch")) != (backend, target_os, target_arch):
         return stop("wrong_backend_result", "error")
-    status, code, reason = _outcome(raw, backend, fixture, ram_mib)
+    try:
+        status, code, reason = _outcome(raw, backend, fixture, ram_mib)
+    except ValueError:
+        # Never publish a rejected raw pass for another consumer to unwrap.
+        return stop("incomplete_result", "error")
     return {**result, "status": status, "reason": reason, "app_exit_code": code, "detail": raw}
 
 
 def exit_code(result: dict) -> int:
     """Only a verified zero exit is success. Never return a guest's exit as our own."""
-    return {"listed": 0, "passed": 0, "failed": 1, "timed_out": 124}.get(result["status"], 2)
+    status = result.get("status")
+    if status in ("passed", "failed"):
+        try:
+            summarize(result)
+        except ValueError:
+            return 2
+        return 0 if status == "passed" else 1
+    return {"listed": 0, "timed_out": 124}.get(status, 2)

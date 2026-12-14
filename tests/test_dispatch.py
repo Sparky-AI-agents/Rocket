@@ -70,6 +70,7 @@ class Routing(unittest.TestCase):
                             {"backend": "qemu-tcg", "trusted": True},
                             {"backend": "qemu-tcg", "log_bytes": 0},
                             {"backend": "qemu-tcg", "tools": ".", "fixture": "other"},
+                            {"backend": "qemu-tcg", "tools": ".", "fixture": "pass", "ram_mib": 2048.0},
                             {"backend": "native", "timeout_s": False},
                             {"backend": "automatic"}]:
                 result = rocket.run(target_os="linux", target_arch="x86_64", **request)
@@ -92,6 +93,44 @@ class Routing(unittest.TestCase):
                                fixture="pass", tools=".")
                 self.assertEqual((r["status"], rocket.exit_code(r)), ("error", 2), extra)
                 self.assertIsNone(r["app_exit_code"])
+
+    def test_reject_partial_and_mismatched_vm_evidence_before_returning_detail(self):
+        raw = dict(backend="qemu-tcg", os="linux", arch="x86_64", status="passed", fixture="pass",
+                   guest_exit_code=0, qemu_exit_code=0, guest_ram_kib=2_020_832,
+                   configured_guest_mib=2048, boot_to_exit_ms=3100)
+        with patch("rocket._linux_vm") as module:
+            def launch(**changes):
+                module.return_value.run_smoke.return_value = {**raw, **changes}
+                return rocket.run(backend="qemu-tcg", target_os="linux", target_arch="x86_64",
+                                  tools=".", fixture="pass")
+
+            valid = launch()
+            self.assertEqual(rocket.exit_code(valid), 0)
+            self.assertEqual(rocket.exit_code(dict(valid, app_exit_code=False)), 2)
+            self.assertEqual(rocket.exit_code(dict(valid, detail=None)), 2)
+            self.assertEqual(rocket.exit_code(dict(valid, status="failed")), 2)
+            for change in (dict(qemu_exit_code=False), dict(qemu_exit_code=0.0), dict(qemu_exit_code=1),
+                           dict(guest_exit_code=False), dict(boot_to_exit_ms=None),
+                           dict(guest_ram_kib=0), dict(boot_to_exit_ms=float("nan")),
+                           dict(configured_guest_mib=256, guest_ram_kib=245_000),
+                           dict(status="failed", fixture="fail", guest_exit_code=42)):
+                with self.subTest(change=change):
+                    result = launch(**change)
+                    self.assertEqual((result["status"], result["detail"], rocket.exit_code(result)),
+                                     ("error", None, 2))
+                    json.dumps(result, allow_nan=False)
+
+    def test_native_completion_must_match_the_export_contract(self):
+        raw = dict(backend="native", os="linux", arch="x86_64", status="exited",
+                   exit_code=0, elapsed_ms=1)
+        with patch("rocket._native") as module:
+            module.return_value.capabilities.return_value = dict(os="linux", arch="x86_64", available=True)
+            for change in (dict(elapsed_ms=None), dict(exit_code=False), dict(isolated=True)):
+                module.return_value.run_native.return_value = {**raw, **change}
+                result = rocket.run(backend="native", target_os="linux", target_arch="x86_64",
+                                    trusted=True, argv=[sys.executable])
+                self.assertEqual((result["status"], result["detail"], rocket.exit_code(result)),
+                                 ("error", None, 2))
 
     def test_backend_unavailable_on_originating_request_only(self):
         with patch("rocket._native") as native, patch("rocket._linux_vm") as module:
