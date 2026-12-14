@@ -1,0 +1,132 @@
+"""Assemble a reproducible Linux source preview from a trusted Rocket checkout."""
+
+from __future__ import annotations
+
+import argparse
+from hashlib import sha256
+from io import BytesIO
+from pathlib import Path
+import sys
+from zipfile import ZIP_STORED, ZipFile, ZipInfo
+
+BUNDLE = "Rocket-linux-preview-v1"
+ROOT = Path(__file__).resolve().parents[1]
+# Explicitly opt in every path. Do not walk the checkout or a VM tool directory.
+SOURCES = (
+    "LICENSE",
+    "docs/desktop.md",
+    "docs/dispatch.md",
+    "docs/linux-preview.md",
+    "docs/linux-vm.md",
+    "docs/native.md",
+    "rocket/__init__.py",
+    "rocket/__main__.py",
+    "rocket_desktop/__init__.py",
+    "rocket_desktop/__main__.py",
+    "rocket_desktop/vm.py",
+    "rocket_linux_vm/__init__.py",
+    "rocket_linux_vm/__main__.py",
+    "rocket_linux_vm/debian.json",
+    "rocket_linux_vm/fixture.c",
+    "rocket_linux_vm/initramfs.py",
+    "rocket_linux_vm/preparation.py",
+    "rocket_native/__init__.py",
+    "rocket_native/__main__.py",
+    "rocket_preview.py",
+    "tests/test_desktop.py",
+    "tests/test_desktop_vm.py",
+    "tests/test_dispatch.py",
+    "tests/test_linux_vm.py",
+    "tests/test_native.py",
+    "tests/test_package_preview.py",
+    "tools/package_preview.py",
+)
+OPTIONAL = ("rocket_report.py", "rocket_linux_vm/archive.c")
+
+README = b"""# Rocket | Linux source preview 1
+
+Extract the entire directory to a new location. From this folder:
+
+    sha256sum -c SHA256SUMS
+    python3 -I -B rocket_preview.py cli list
+    python3 -I -B rocket_preview.py
+
+Requires Python 3.10+ on Linux. The desktop needs Tk and a graphical session.
+Native apps run as you and are NOT isolated: only test trusted builds.
+The optional guest runs a fixed offline Linux diagnostic, not arbitrary apps.
+No QEMU executable, guest kernel or prepared VM tools are in this archive.
+Read [the preview guide](docs/linux-preview.md) for setup, verification and limits.
+"""
+
+
+def _source(root: Path, path: str) -> bytes:
+    current = root
+    for part in Path(path).parts:
+        current = current / part
+        if current.is_symlink():
+            raise ValueError(f"Symlink not permitted: {path}")
+    if not current.is_file():
+        raise ValueError(f"Missing source: {path}")
+    data = current.read_bytes()
+    if b"\0" in data:
+        raise ValueError(f"Binary content in {path}")
+    try:
+        data.decode("utf-8")
+    except UnicodeDecodeError as exc:
+        raise ValueError(f"Not UTF-8: {path}") from exc
+    return data
+
+
+def build(root: Path) -> bytes:
+    """Produce identical output for identical source bytes, including across mtimes."""
+    payload = {name: _source(root, name) for name in SOURCES}
+    for name in OPTIONAL:
+        if (root / name).exists() or (root / name).is_symlink():
+            payload[name] = _source(root, name)
+    if "rocket_report.py" not in payload and any(
+        b"import rocket_report" in data or b"from rocket_report" in data
+        for name, data in payload.items() if name.startswith(("rocket/", "rocket_desktop/"))
+    ):
+        raise ValueError("Missing source: rocket_report.py")
+    if b"archive.c" in payload["rocket_linux_vm/__init__.py"] and "rocket_linux_vm/archive.c" not in payload:
+        raise ValueError("Missing source: rocket_linux_vm/archive.c")
+    payload["README.md"] = README
+    payload["SHA256SUMS"] = "".join(
+        f"{sha256(data).hexdigest()}  {path}\n" for path, data in sorted(payload.items())
+    ).encode("ascii")
+    # Stored entries avoid compressor/version differences and need no external tool.
+    out = BytesIO()
+    with ZipFile(out, "w", compression=ZIP_STORED) as archive:
+        for path, data in sorted(payload.items()):
+            entry = ZipInfo(f"{BUNDLE}/{path}", date_time=(1980, 1, 1, 0, 0, 0))
+            entry.create_system = 3
+            entry.external_attr = 0o100644 << 16
+            archive.writestr(entry, data)
+    return out.getvalue()
+
+
+def main(argv=None) -> int:
+    parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
+    parser.add_argument("--out", type=Path, default=ROOT / "dist", help="destination directory")
+    opts = parser.parse_args(argv)
+    target = opts.out / f"{BUNDLE}.zip"
+    try:
+        data = build(ROOT)
+        opts.out.mkdir(exist_ok=True, parents=True)
+        with target.open("xb") as file:
+            file.write(data)
+    except FileExistsError:
+        print("Output already exists. Use a fresh output directory.", file=sys.stderr)
+        return 2
+    except ValueError as exc:
+        print(str(exc), file=sys.stderr)
+        return 2
+    except OSError:
+        print("Could not read sources or save the preview.", file=sys.stderr)
+        return 2
+    print(f"{sha256(data).hexdigest()}  {target.name}")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

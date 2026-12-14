@@ -1,0 +1,74 @@
+# Rocket Linux source preview 1
+
+This preview combines the desktop, native runner, dispatcher and optional
+Linux diagnostic in a single source ZIP. It is not an installer or a standalone
+binary. Python 3.10+ is required. No packages are installed and no VM tools
+are downloaded when building the ZIP, opening the desktop, or listing runners.
+The release name identifies the preview layout, not an OS release.
+
+## Run the preview
+
+Use an unprivileged Linux account. Obtain the ZIP from a trusted source,
+compare its SHA-256 with the separately supplied build digest and extract
+it into a fresh directory. From inside `Rocket-linux-preview-v1`:
+
+```sh
+sha256sum -c SHA256SUMS
+python3 -I -B rocket_preview.py --version
+python3 -I -B rocket_preview.py cli list
+python3 -I -B rocket_preview.py desktop
+```
+
+The checksum list detects missing or changed files, **not** malicious additions
+or publisher identity. Keep the extracted tree separate from user apps. The
+launcher also works via its absolute path from another directory; it preserves
+the caller's working directory and passes CLI arguments literally.
+
+- **Desktop:** Use Python with Tk and a graphical session. Choose **Load
+  example**, review the arguments, confirm trust, then **Run test**. Expect
+  `Rocket ready!` and exit 0. See [desktop controls](desktop.md).
+- **Native CLI:** On a Linux x86-64 host with the trusted system printf
+  executable at this path, try the command below. The process runs under
+  your account with access to files and the network. This is not isolation.
+
+```sh
+python3 -I -B rocket_preview.py cli run --backend native --os linux \
+  --arch x86_64 --trusted -- /usr/bin/printf '%s\n' 'Rocket ready!'
+```
+
+- **Linux VM:** No boot tools, disk images or guest kernel are bundled.
+  Start with a prepared cache on a compatible Debian 13 x86-64 host (GCC
+  and static libc development files required). See [VM setup](linux-vm.md)
+  for the separate, explicit preparation step using local packages or a
+  requested download. The following command does not prepare or fetch tools.
+
+```sh
+python3 -I -B rocket_preview.py cli run --backend qemu-tcg --os linux \
+  --arch x86_64 --tools "$HOME/.rocket-linux-test-v1" --fixture pass --ram-mib 2048
+```
+
+The guest runs **only** a fixed, offline Linux diagnostic. Its configured RAM
+is not a whole-machine memory limit. A zero emulator exit alone is not proof
+of a passing guest app. No Windows or macOS guest or host support is claimed
+for this preview. See [dispatcher results](dispatch.md) and [native limits](native.md).
+
+## Build and verify
+
+A trusted integrated checkout needs the native runner, Linux VM diagnostic,
+desktop launcher with Linux VM mode and the dispatcher, including their
+source tests. The packer refuses incomplete inputs rather than silently
+shipping a subset. In the checkout or in the extracted preview itself:
+
+```sh
+python3 -I -B tools/package_preview.py --out dist
+python3 -B -m unittest discover -s tests -p 'test_package_preview.py' -v
+```
+
+Use a fresh output directory. The build prints the ZIP digest. It uses an
+explicit source list, sorted paths, fixed timestamps, regular files and
+uncompressed entries for reproducibility. It includes the root MIT license,
+launcher, guides, source tests, guest C source and package hash manifest,
+not built tools, downloaded packages, caches, screenshots or app data.
+If present, the shared outcome checker and guest archive fixture source are included.
+Review allowlisted source text before distributing it: an allowlist is not
+a secret scanner. The code and tests do not require new runner capacity.
