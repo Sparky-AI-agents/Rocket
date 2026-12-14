@@ -65,6 +65,18 @@ class SourcePreview(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "Missing source"):
             preview.build(self.root)
 
+    def test_trusted_vm_lane_is_complete_but_contains_no_local_build(self):
+        paths = ("rocket_linux_vm/trusted.py", "rocket_linux_vm/trusted_init.c",
+                 "tests/test_trusted_vm.py")
+        (self.root / "rocket_linux_vm/app").write_bytes(b"private build")
+        with self.archive() as z:
+            for name in paths:
+                self.assertIn(f"{preview.BUNDLE}/{name}", z.namelist())
+            self.assertNotIn(f"{preview.BUNDLE}/rocket_linux_vm/app", z.namelist())
+        (self.root / paths[1]).unlink()
+        with self.assertRaisesRegex(ValueError, "Missing source"):
+            preview.build(self.root)
+
     def test_unreadable_binary_input_refused(self):
         for data in (b"binary\x00", b"\xff"):
             with self.subTest(data=data):

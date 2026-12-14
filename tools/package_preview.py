@@ -30,6 +30,8 @@ SOURCES = (
     "rocket_linux_vm/fixture.c",
     "rocket_linux_vm/initramfs.py",
     "rocket_linux_vm/preparation.py",
+    "rocket_linux_vm/trusted.py",
+    "rocket_linux_vm/trusted_init.c",
     "rocket_native/__init__.py",
     "rocket_native/__main__.py",
     "rocket_preview.py",
@@ -39,6 +41,7 @@ SOURCES = (
     "tests/test_linux_vm.py",
     "tests/test_native.py",
     "tests/test_package_preview.py",
+    "tests/test_trusted_vm.py",
     "tools/package_preview.py",
 )
 OPTIONAL = (
@@ -61,7 +64,8 @@ Extract the entire directory to a new location. From this folder:
 
 Requires Python 3.10+ on Linux. The desktop needs Tk and a graphical session.
 Native apps run as you and are NOT isolated: only test trusted builds.
-The optional guest runs a fixed offline Linux diagnostic, not arbitrary apps.
+The desktop guest runs fixed offline diagnostics. A separate, opt-in CLI can
+run one trusted static Linux build; see docs/linux-vm.md for its limits.
 No QEMU executable, guest kernel or prepared VM tools are in this archive.
 Read [the preview guide](docs/linux-preview.md) for setup, verification and limits.
 """
