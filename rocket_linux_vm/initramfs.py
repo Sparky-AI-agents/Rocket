@@ -1,7 +1,7 @@
-"""An uncompressed Linux newc archive. No host files except the built fixture."""
+"""An uncompressed Linux newc archive. Only the locally built test programs."""
 import stat
 
-def initramfs(program: bytes) -> bytes:
+def initramfs(program: bytes, *, archive_app: bytes | None = None) -> bytes:
     out = bytearray()
     def add(i, name, mode, data=b"", major=0, minor=0):
         name = name.encode("ascii") + b"\0"
@@ -14,5 +14,7 @@ def initramfs(program: bytes) -> bytes:
     add(1, "dev", stat.S_IFDIR | 0o755)
     add(2, "dev/console", stat.S_IFCHR | 0o600, major=5, minor=1)
     add(3, "init", stat.S_IFREG | 0o755, program)
-    add(4, "TRAILER!!!", 0)
+    if archive_app is not None:
+        add(4, "archive", stat.S_IFREG | 0o755, archive_app)
+    add(4 if archive_app is None else 5, "TRAILER!!!", 0)
     return bytes(out)
