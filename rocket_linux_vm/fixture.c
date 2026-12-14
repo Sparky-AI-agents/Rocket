@@ -1,4 +1,4 @@
-/* Tiny disposable guest; the only program it may execute is this smoke app. */
+/* Tiny disposable guest. Only the two built-in test applications can run. */
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -39,7 +39,10 @@ int main(int argc, char **argv) {
         int status;
         pid_t pid = fork();
         if (pid == 0) {
-            execl("/init", "rocket-smoke", argv[1], argv[2], (char *)0);
+            if (strcmp(argv[1], "archive") == 0)
+                execl("/archive", "rocket-archive", argv[2], (char *)0);
+            else
+                execl("/init", "rocket-smoke", argv[1], argv[2], (char *)0);
             _exit(73);
         }
         if (pid > 0 && waitpid(pid, &status, 0) == pid && WIFEXITED(status))

@@ -1,4 +1,4 @@
-"""Run only Rocket's fixed Linux smoke application in a disposable QEMU VM."""
+"""Run only Rocket's built-in Linux test applications in a disposable QEMU VM."""
 from __future__ import annotations
 
 import os
@@ -15,7 +15,7 @@ from .initramfs import initramfs
 from .preparation import ENV, KERNEL, QEMU, IntegrityError, stage
 
 RAM_MIB = (256, 512, 1024, 2048)
-FIXTURES = ("pass", "fail")
+FIXTURES = ("pass", "fail", "archive")
 _LOG_LIMIT = 32 * 1024
 
 
@@ -40,14 +40,32 @@ def _evidence(log, fixture, nonce, ram_mib):
         rf"ROCKET_BOOT {nonce} Linux {re.escape(KERNEL[8:])} x86_64 ram_kib=(\d{{1,9}})",
         lines[0],
     )
-    app = f"ROCKET_APP {nonce} {fixture} pages=2048"
     exit_line = re.fullmatch(rf"ROCKET_EXIT {nonce} code=(\d{{1,3}})", lines[2])
-    if not boot or lines[1] != app or not exit_line:
+    if not boot or not exit_line:
         return None
     kib, code = int(boot[1]), int(exit_line[1])
     if not ram_mib * 512 <= kib <= ram_mib * 1024 or code > 255:
         return None
-    return dict(guest_ram_kib=kib, guest_exit_code=code, guest_kernel=KERNEL[8:])
+    proof = dict(guest_ram_kib=kib, guest_exit_code=code, guest_kernel=KERNEL[8:])
+    if fixture == "archive":
+        if code:
+            # A matching stage-specific failure is evidence of a failed app,
+            # not a verified successful restore.
+            if code not in range(81, 87) or lines[1] != f"ROCKET_APP {nonce} archive error={code}":
+                return None
+        else:
+            match = re.fullmatch(
+                rf"ROCKET_APP {nonce} archive bytes=2097152 gzip_bytes=([1-9][0-9]{{0,6}}) "
+                r"crc32=e7c8e9b5 cleaned=1",
+                lines[1],
+            )
+            if not match or not 18 < int(match[1]) < 2_097_152:
+                return None
+            proof.update(archive_source_bytes=2_097_152, archive_gzip_bytes=int(match[1]),
+                         archive_crc32="e7c8e9b5", archive_cleaned=True)
+    elif lines[1] != f"ROCKET_APP {nonce} {fixture} pages=2048":
+        return None
+    return proof
 
 
 def _sample_kib(pid):
@@ -128,7 +146,21 @@ def run_smoke(tools: Path, *, fixture="pass", ram_mib=2048, timeout_s=30):
                 cwd=folder, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
                 stderr=subprocess.DEVNULL, timeout=30, check=True, env=ENV,
             )
-            (folder / "guest.cpio").write_bytes(initramfs((folder / "init").read_bytes()))
+            archive = None
+            if fixture == "archive":
+                try:
+                    subprocess.run(
+                        ["/usr/bin/gcc", "-static", "-Os", "-s", "-Wall", "-Wextra",
+                         "-Werror", str(source.with_name("archive.c")), "-lz", "-o", "archive"],
+                        cwd=folder, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                        stderr=subprocess.DEVNULL, timeout=30, check=True, env=ENV,
+                    )
+                except (subprocess.CalledProcessError, subprocess.TimeoutExpired):
+                    return {**result, "status": "unavailable", "reason": "archive_compile_failed"}
+                archive = (folder / "archive").read_bytes()
+            (folder / "guest.cpio").write_bytes(
+                initramfs((folder / "init").read_bytes(), archive_app=archive)
+            )
             result.update(_boot(folder, _arguments(ram_mib, fixture, nonce), timeout_s))
     except IntegrityError:
         return {**result, "status": "unavailable", "reason": "missing_or_invalid_tools"}
