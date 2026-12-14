@@ -34,6 +34,13 @@ fields are retained:
   evidence stays null. A zero emulator exit is not a successful guest app.
   Native `exited` is a process result, not a correctness verdict.
 
+Before any file is created, `rocket_report.project` verifies new records.
+Completed VM runs must supply a known fixture, consistent integer guest exit,
+integer emulator exit zero, plausible guest-visible RAM for the configured
+profile and a bounded duration. Never pass a rejected dispatch record's nested
+detail. Native cancellation can have a zero process exit without implying a
+completed run. No old records are reclassified or retroactively verified.
+
 The database never receives raw command lines, paths, user labels, app contents,
 logs, environment, error messages or serial output. It does not encrypt the
 approved fields: timing and outcomes can still be sensitive. On POSIX the

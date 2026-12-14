@@ -11,6 +11,8 @@ from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
 
+from rocket_report import project
+
 __all__ = ["History", "HistoryError", "Run"]
 
 _APP_ID = 0x524B5448  # RKTH
@@ -20,9 +22,6 @@ _V1 = (
     "exit_code INTEGER, duration_ms REAL)"
 )
 _V2 = _V1[:-1] + ", guest_mib INTEGER)"
-_NATIVE = {"exited", "timed_out", "refused", "launch_error", "runner_error"}
-_GUEST = {"passed", "failed", "timed_out", "unavailable", "refused", "log_overflow",
-          "boot_error", "unexpected_success"}
 
 
 class HistoryError(Exception):
@@ -48,40 +47,11 @@ def _int(value, low, high):
     return value
 
 
-def _choice(value, allowed):
-    if type(value) is not str or value not in allowed:
-        raise ValueError("unrecognized run metadata")
-    return value
-
-
 def _fields(result):
-    """Project an explicit allowlist. Never serialize the raw result."""
-    if type(result) is not dict:
-        raise ValueError("expected a runner result")
-    backend = _choice(result.get("backend"), {"native", "qemu-tcg"})
-    guest = backend == "qemu-tcg"
-    system = _choice(result.get("os"), {"linux"} if guest else
-                     {"windows", "linux", "macos", "unknown"})
-    arch = _choice(result.get("arch"), {"x86_64"} if guest else
-                   {"x86_64", "arm64", "armv7", "x86", "unknown"})
-    status = _choice(result.get("status"), _GUEST if guest else _NATIVE)
-    code = result.get("guest_exit_code" if guest else "exit_code")
-    if code is not None:
-        _int(code, 0 if guest else -(2**31), 255 if guest else 2**32 - 1)
-    duration = result.get("boot_to_exit_ms" if guest else "elapsed_ms")
-    if duration is not None:
-        if type(duration) not in (float, int) or not 0 <= duration <= 2**53:
-            raise ValueError("invalid duration")
-        duration = float(duration)
-    memory = result.get("configured_guest_mib") if guest else None
-    if memory is not None and _int(memory, 256, 2048) not in (256, 512, 1024, 2048):
-        raise ValueError("invalid guest memory")
-    if status in {"exited", "passed", "failed", "unexpected_success"}:
-        if (code is None or duration is None or (guest and memory is None)
-                or system == "unknown" or arch == "unknown"
-                or (guest and (code == 0) != (status != "failed"))):
-            raise ValueError("incomplete or conflicting result")
-    return backend, system, arch, status, code, duration, memory
+    """Validate raw evidence before touching the filesystem; store no free text."""
+    out = project(result)
+    return (out["backend"], out["os"], out["arch"], out["status"], out["exit_code"],
+            out["duration_ms"], out.get("configured_guest_mib"))
 
 
 def _check(path, *, directory=False):
