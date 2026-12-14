@@ -1,0 +1,65 @@
+# INERT example only. The two custom labels below are proposed, not discovered.
+name: Rocket native window proof
+"on":
+  workflow_dispatch:
+    inputs:
+      target:
+        type: choice
+        description: Existing, approved interactive runner
+        required: true
+        options: [windows, macos]
+      approved:
+        type: boolean
+        description: Reviewed this commit's fixture and existing runner capacity
+        default: false
+        required: true
+permissions:
+  contents: read
+concurrency:
+  group: rocket-gui-proof
+  cancel-in-progress: false
+jobs:
+  windows:
+    if: >-
+      github.event_name == 'workflow_dispatch' && github.event.repository.private &&
+      github.repository == 'Sparky-AI-agents/Rocket' && github.ref_protected &&
+      github.ref == 'refs/heads/main' && inputs.target == 'windows' &&
+      inputs.approved && vars.ROCKET_GUI_REVIEWED_SHA == github.sha
+    runs-on: [self-hosted, Windows, X64, rocket-windows-gui]
+    environment: rocket-gui-proof
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+          fetch-depth: 1
+          submodules: false
+          lfs: false
+      - name: Launch reviewed WinForms executable
+        env:
+          ROCKET_RUNNER_KIND: ${{ runner.environment }}
+          ROCKET_REVIEWED_SHA: ${{ vars.ROCKET_GUI_REVIEWED_SHA }}
+        run: python -I -S -B tools/gui/prove.py windows --trusted-fixture
+  macos:
+    if: >-
+      github.event_name == 'workflow_dispatch' && github.event.repository.private &&
+      github.repository == 'Sparky-AI-agents/Rocket' && github.ref_protected &&
+      github.ref == 'refs/heads/main' && inputs.target == 'macos' &&
+      inputs.approved && vars.ROCKET_GUI_REVIEWED_SHA == github.sha
+    runs-on: [self-hosted, macOS, rocket-macos-gui]
+    environment: rocket-gui-proof
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+          fetch-depth: 1
+          submodules: false
+          lfs: false
+      - name: Launch reviewed AppKit bundle
+        env:
+          ROCKET_RUNNER_KIND: ${{ runner.environment }}
+          ROCKET_REVIEWED_SHA: ${{ vars.ROCKET_GUI_REVIEWED_SHA }}
+        run: python3 -I -S -B tools/gui/prove.py macos --trusted-fixture
