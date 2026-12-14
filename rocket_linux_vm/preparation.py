@@ -50,6 +50,8 @@ def prepare(tools: Path, packages: Path | None) -> None:
     """Use already-downloaded .debs, or fetch exact pins when explicitly requested."""
     if tools.exists() or tools.is_symlink():
         raise FileExistsError("choose a new output directory")
+    # Report setup failures through the CLI's stable reason codes only.
+    io = dict(stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     with tempfile.TemporaryDirectory(dir=tools.parent) as folder:
         work = Path(folder).resolve()
         extracted = work / "extracted"
@@ -75,11 +77,11 @@ def prepare(tools: Path, packages: Path | None) -> None:
                     "/usr/bin/curl", "-q", "--proto", "=https", "--fail", "--silent",
                     "--show-error", "--max-time", "120", "--max-filesize",
                     str(item["deb_size"]), "--output", str(src), item["url"],
-                ], check=True, timeout=130, env=download_env)
+                ], check=True, timeout=130, env=download_env, **io)
             deb = work / "checked.deb"
             verified_copy(src, deb, item["deb_size"], item["deb_sha256"])
             subprocess.run(["/usr/bin/dpkg-deb", "-x", str(deb), str(extracted)],
-                           check=True, timeout=60, env=ENV)
+                           check=True, timeout=60, env=ENV, **io)
             deb.unlink()
         stage(extracted, selected, extracted=True)
         # Do not replace a live toolchain. No runtime downloads under any conditions.

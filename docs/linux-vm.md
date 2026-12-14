@@ -31,6 +31,18 @@ exits normally with 0. To prepare offline, replace `--download` with
 A fresh preparation downloads about 46 MiB and retains about 49 MiB. Allow at
 least 300 MiB of temporary disk for unpacking; no system package is installed.
 
+Use each option once and spell it in full. Only the explicit
+`prepare --download` mode fetches packages. Invalid arguments return exit 2
+with `refused / invalid_arguments`. The setup CLI suppresses helper output and
+does not copy exception details, command lines, or file paths into diagnostics.
+Setup failures return exit 2 with `preparation_failed` and one reason:
+
+- `tools_already_exist`: choose a fresh destination. Existing files are kept.
+- `component_verification_failed`: check the source package names, sizes and pins.
+- `permission_denied` or `host_io_error`: check local permissions, space and prerequisites.
+- `tool_timeout` or `tool_failed`: check the selected source and required tools.
+- `invalid_configuration`: check the supplied paths and package configuration.
+
 For integration, call `rocket_linux_vm.run_smoke(tools, fixture="pass",
 ram_mib=2048, timeout_s=30)`. Valid fixture names are `pass` and `fail`. Guest
 sizes are 256, 512, 1024 and 2048 MiB. The 1–120 second timeout covers QEMU
