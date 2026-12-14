@@ -1,0 +1,46 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Rocket job v1",
+  "description": "Editor aid only. Always run rocket_manifest for byte, lexical, path and argument constraints.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["version", "backend", "os", "arch", "timeout_s", "log_bytes"],
+  "properties": {
+    "version": {"const": 1},
+    "backend": {"enum": ["native", "qemu-tcg"]},
+    "os": {"enum": ["linux", "macos", "windows"]},
+    "arch": {"enum": ["x86_64", "x86", "arm64", "armv7"]},
+    "timeout_s": {"type": "integer", "minimum": 1, "maximum": 120},
+    "log_bytes": {"type": "integer", "minimum": 0, "maximum": 1048576},
+    "argv": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 128,
+      "prefixItems": [{"type": "string", "minLength": 1, "maxLength": 16384}],
+      "items": {"type": "string", "maxLength": 16384}
+    },
+    "fixture": {"enum": ["pass", "fail"]},
+    "ram_mib": {"enum": [256, 512, 1024, 2048]}
+  },
+  "oneOf": [
+    {
+      "required": ["argv"],
+      "properties": {"backend": {"const": "native"}, "fixture": false, "ram_mib": false},
+      "oneOf": [
+        {"properties": {"os": {"const": "linux"}}},
+        {"properties": {"os": {"const": "macos"}, "arch": {"enum": ["x86_64", "arm64"]}}},
+        {"properties": {"os": {"const": "windows"}, "arch": {"enum": ["x86_64", "arm64", "x86"]}}}
+      ]
+    },
+    {
+      "required": ["fixture", "ram_mib"],
+      "properties": {
+        "backend": {"const": "qemu-tcg"},
+        "os": {"const": "linux"},
+        "arch": {"const": "x86_64"},
+        "log_bytes": {"const": 32768},
+        "argv": false
+      }
+    }
+  ]
+}
