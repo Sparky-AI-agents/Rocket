@@ -15,7 +15,7 @@ From the repository root with Python 3.10+ (no third-party packages):
 python3 -m rocket_native capabilities
 python3 -m rocket_native run --os linux --trusted --timeout 5 --log-bytes 2048 -- /usr/bin/printf '%s\n' 'Hello, Rocket'
 python3 -m rocket_native bench --runs 50
-python3 -m unittest discover -s tests -p test_native.py -v
+python3 -m unittest discover -s tests -p 'test_native*.py' -v
 ```
 
 The example uses Linux's native printf if installed at that path. On macOS
@@ -35,6 +35,51 @@ def launch(executable, args, requested_os, requested_arch, confirmed):
         trusted=confirmed, timeout_s=45, log_bytes=65536,
     )
 ```
+
+## Cancel a foreground run
+
+For each run, create a fresh `threading.Event` in the local front end. Pass
+its bound `is_set` method to the worker, not its current value. Set the event
+on Cancel or orderly window shutdown, then let the non-daemon worker finish
+before destroying its owner. Do not block the UI thread waiting for a result.
+
+```python
+from concurrent.futures import ThreadPoolExecutor
+from threading import Event
+
+stop = Event()
+with ThreadPoolExecutor(max_workers=1) as pool:
+    job = pool.submit(
+        run_native, [executable, *args], target_os=requested_os,
+        trusted=confirmed, cancel_requested=stop.is_set,
+    )
+    # A real UI sets this from its Cancel or close callback.
+    stop.set()
+    result = job.result()
+```
+
+The optional local predicate must be fast, non-blocking and return a bool.
+It cannot come from app arguments or a job file. A set flag after validation
+but before launch yields `status="cancelled", started=false, exit_code=null`
+with empty logs. During execution the same status has `started=true`, the
+actual child exit code, and the usual bounded streams. If cancellation races
+with launch, Rocket checks again during collection. A failing predicate
+produces `runner_error` with `cancel_check_failed`, without its exception text.
+
+The first observed terminal result wins. On the same poll, an already observed
+exit wins over a deadline; an expired deadline wins over cancellation. After
+stopping, Rocket reaps its direct child and finishes draining the pipes. On
+POSIX the foreground process group is stopped; Windows stops only the direct
+child. Cancellation is a hard stop: use disposable test data. OS-level
+blocking process creation, detached services, forced controller termination
+and cancellation after the foreground app exits are outside this contract.
+
+The standalone `python -m rocket_native run` front end treats Ctrl+C as a
+cancel request, plus SIGTERM and SIGHUP on POSIX. If cancellation wins, the
+CLI prints the JSON result and exits with 128 plus the signal number (130 for
+Ctrl+C, 143 for SIGTERM, 129 for SIGHUP). A tested app that exits 130 on its
+own still reports `exited`, CLI code 1. The library itself installs no signal
+handlers. Other front ends must wire the event to their own shutdown lifecycle.
 
 ## Contract
 
