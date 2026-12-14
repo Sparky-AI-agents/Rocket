@@ -5,6 +5,7 @@ from __future__ import annotations
 import math
 import os
 import platform
+import select
 import signal
 import subprocess
 import time
@@ -97,6 +98,40 @@ def _collect(
     child: subprocess.Popen, deadline: float, limit: int,
     cancel_requested: Callable[[], bool] | None,
 ) -> dict:
+    # Linux pidfds describe this child, not a potentially reused numeric ID.
+    # Readiness only: Popen.poll() remains the authority for exit.
+    pidfd = None
+    if hasattr(os, "pidfd_open") and child.returncode is None:
+        try:
+            pidfd = os.pidfd_open(child.pid)
+        except OSError:
+            pass  # Older kernels, denied access, descriptor pressure, or already gone.
+    try:
+        return _pump(child, deadline, limit, cancel_requested, pidfd)
+    finally:
+        if pidfd is not None:
+            os.close(pidfd)
+
+
+def _wait(pipes, pending, remaining, pidfd, *, periodic):
+    """Wake for pipe data, EOF, or child exit without changing cancellation cadence."""
+    if remaining <= 0:
+        return
+    if os.name == "nt" or not hasattr(select, "poll"):
+        time.sleep(min(0.005, remaining))
+        return
+    # Rebuild only on idle turns. Reaped pidfds and EOF pipes stay readable
+    # forever, so neither may be registered for the bounded post-exit drain.
+    poller = select.poll()
+    for name in pending:
+        poller.register(pipes[name], select.POLLIN)
+    if pidfd is not None:
+        poller.register(pidfd, select.POLLIN)
+    delay = min(remaining, 0.005) if periodic else remaining
+    poller.poll(math.ceil(delay * 1000))
+
+
+def _pump(child, deadline, limit, cancel_requested, pidfd):
     pipes = {"stdout": child.stdout, "stderr": child.stderr}
     kept = {name: bytearray() for name in pipes}
     totals = {name: 0 for name in pipes}
@@ -136,7 +171,13 @@ def _collect(
         if drain_until is not None and (not pending or time.monotonic() >= drain_until):
             break
         if not received:
-            time.sleep(0.005)
+            if drain_until is not None:
+                _wait(pipes, pending, drain_until - time.monotonic(), None, periodic=False)
+            else:
+                # Without an exit notification, a grandchild holding pipes open
+                # must not hide the direct child's exit. Callbacks also need ticks.
+                _wait(pipes, pending, deadline - time.monotonic(), pidfd,
+                      periodic=pidfd is None or cancel_requested is not None)
 
     info = {
         "status": status,
