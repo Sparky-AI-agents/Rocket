@@ -15,7 +15,7 @@ from rocket_native import capabilities
 
 HOST = {"os": "linux", "arch": "x86_64", "available": True}
 CACHE = str(Path.cwd() / "prepared-tools")
-SUCCESS = dict(backend="qemu-tcg", status="passed", fixture="pass",
+SUCCESS = dict(backend="qemu-tcg", os="linux", arch="x86_64", status="passed", fixture="pass",
                configured_guest_mib=2048, guest_ram_kib=2_020_832,
                qemu_sampled_peak_rss_kib=252_000, qemu_exit_code=0,
                guest_exit_code=0, boot_to_exit_ms=3213.1, serial_log="booted")
@@ -59,12 +59,15 @@ class TestGuestContract(unittest.TestCase):
         from unittest.mock import Mock
         smoke = Mock(return_value=SUCCESS)
         with patch.dict(sys.modules, {"rocket_linux_vm": SimpleNamespace(run_smoke=smoke)}):
-            self.assertEqual(GuestCheck(Path(CACHE), 256, 5).execute(), SUCCESS)
-        smoke.assert_called_once_with(Path(CACHE), fixture="pass", ram_mib=256, timeout_s=5)
+            self.assertEqual(GuestCheck(Path(CACHE), 2048, 5).execute(), SUCCESS)
+            smoke.assert_called_once_with(Path(CACHE), fixture="pass", ram_mib=2048, timeout_s=5)
+            self.assertEqual(GuestCheck(Path(CACHE), 256, 5).execute(), {"status": "boot_error"})
 
     def test_emulator_exit_does_not_prove_success(self):
         self.assertTrue(guest_summary(SUCCESS)[2])
         for change in ({"guest_exit_code": 42}, {"fixture": "fail"}, {"qemu_exit_code": -9},
+                       {"qemu_exit_code": False}, {"guest_exit_code": False}, {"guest_ram_kib": 0},
+                       {"boot_to_exit_ms": None}, {"arch": "arm64"}, {"os": "windows"},
                        {"backend": "native"}, {"status": "failed"}, {"status": "timed_out"},
                        {"status": "unexpected_success"}, {"status": "log_overflow"},
                        {"status": "refused"}, {"status": "boot_error"}):
@@ -179,6 +182,20 @@ class TestDesktopGuest(unittest.TestCase):
         self.assertIn("2,020,832 KiB", ui.logs.get("1.0", "end"))
         self.assertEqual(str(ui.logs["state"]), "disabled")
 
+    def test_missing_vm_evidence_does_not_turn_green(self):
+        from rocket_desktop.__main__ import RED
+        ui = self.ui()
+        ui.switch(True)
+        ui.tools.set(CACHE)
+        raw = dict(SUCCESS, qemu_exit_code=False, guest_ram_kib="unknown")
+        with patch("rocket_desktop.vm.vm_available", return_value=True), \
+                patch.object(GuestCheck, "execute", return_value=raw):
+            ui.launch()
+            self.wait(ui)
+        self.assertEqual(ui.state["text"], "VM check incomplete")
+        self.assertEqual(str(ui.state["fg"]), RED)
+        self.assertEqual(str(ui.metrics[0]["text"]), "—")
+
     def test_invalid_cache_timeout_and_failed_app(self):
         ui = self.ui()
         ui.switch(True)
@@ -187,9 +204,10 @@ class TestDesktopGuest(unittest.TestCase):
             for status, label, code in (("unavailable", "VM unavailable", None),
                                         ("timed_out", "VM time limit reached", None),
                                         ("failed", "Guest app failed", 42)):
-                result = {"status": status, "qemu_exit_code": 0}
+                result = dict(backend="qemu-tcg", os="linux", arch="x86_64",
+                              status=status, qemu_exit_code=0)
                 if code is not None:
-                    result["guest_exit_code"] = code
+                    result = dict(SUCCESS, status=status, guest_exit_code=code)
                 with patch.object(GuestCheck, "execute", return_value=result):
                     ui.launch()
                     self.wait(ui)
