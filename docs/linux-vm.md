@@ -1,8 +1,9 @@
-# Disposable Linux guests for fixed test applications
+# Disposable Linux guests for developer tests
 
-This first VM backend boots a Debian x86-64 kernel under QEMU software emulation
-(TCG, one virtual CPU). It runs **only** Rocket's fixed offline test apps: a memory
-check or an optional gzip archive/restore exercise. It does not launch arbitrary
+This backend boots a Debian x86-64 kernel under QEMU software emulation
+(TCG, one virtual CPU). The smoke command runs fixed diagnostic apps only.
+A separate [trusted build CLI](#run-your-own-trusted-static-linux-build) can test
+one local static executable in a disposable guest. It does not launch arbitrary
 downloads, offer a desktop, or use a Windows or macOS compatibility layer.
 It does not require KVM. It is not a general security boundary for hostile
 workloads.
@@ -92,11 +93,90 @@ between zlib versions. Exit codes inside the guest indicate failed setup
 cleanup (86). A matching error and nonzero exit report a failed app. Missing
 or inconsistent success evidence reports a boot error, not a pass.
 
+## Run your own trusted static Linux build
+
+Use this **separate CLI** from a trusted checkout or a verified, freshly
+extracted preview. This is for a small program **you built and trust**, not a
+download, third-party installer, service, unreviewed contribution or hostile
+input. The hash pins the bytes; it does not establish that they are safe or
+locally built. The desktop, dispatcher and smoke route still run only their
+fixed guest diagnostics. No manifest, remote submission or host fallback.
+
+Example with the prepared cache above. Put this sample in a fresh private build
+directory outside Rocket. Record the digest when building; pass that **same**
+digest when testing. A later rebuild requires a new explicit decision.
+
+```sh
+build="$(mktemp -d)"
+cat > "$build/hello.c" <<'C'
+#include <stdio.h>
+#include <sys/utsname.h>
+int main(void) {
+    struct utsname info;
+    if (uname(&info)) return 1;
+    printf("Hello from %s %s\n", info.sysname, info.release);
+    return 0;
+}
+C
+gcc -static -no-pie -Os -s "$build/hello.c" -o "$build/hello"
+chmod 700 "$build/hello"
+sha256sum "$build/hello" > "$build/hello.sha256"
+
+python3 -B -m rocket_linux_vm.trusted --tools "$tools" \
+  --app "$build/hello" --sha256 "$(cut -d ' ' -f1 "$build/hello.sha256")" \
+  --trust-local-build --ram-mib 256 --timeout 30
+```
+
+Expect JSON with `status: "passed"`, `guest_exit_code: 0` and the guest
+kernel in `app_output`. Remove the sample build directory when finished.
+Use each option once, in full. No trust, wrong SHA-256 or ineligible build:
+exit 2, no launch. The optional tests compile their own harmless local inputs:
+
+```sh
+ROCKET_TRUSTED_VM_TEST_TOOLS="$tools" python3 -B -m unittest discover -s tests -p test_trusted_vm.py -v
+```
+
+**Eligibility.** Supply a regular, owner-executable file owned by the operator,
+not a symlink, set-ID file, or group/other-writable file. Local files and
+directories, cache and checkout must be trusted. Maximum file size: 16 MiB.
+Rocket compares file identity, size and timestamps before and after a bounded
+read, checks 64 lowercase SHA-256 digits and uses the verified in-memory copy.
+It never invokes a host loader on the selected build. The compatibility screen
+accepts little-endian AMD64 ELF64 Linux/System V non-PIE `ET_EXEC`, no
+`PT_INTERP` or `PT_DYNAMIC`, up to 128 program headers and 64 MiB total
+load-segment memory with an executable entry. This is not a full ABI verifier.
+Use a self-contained, noninteractive command-line test. Scripts, static PIE,
+dynamic binaries, GUI apps and builds needing external files are out of scope.
+
+**Environment.** The VM has the same offline profile described below. PID 1
+runs `/app` as UID/GID 65534, without arguments, with stdin at EOF, working
+directory `/tmp` on the disposable RAM filesystem and only `LANG=C` and
+`TMPDIR=/tmp`. No shell, host variables or additional files are passed.
+No daemons: inherited pipes held by descendants may cause timeout. The default
+guest is 256 MiB; 512, 1024 and 2048 are also supported. The 1–120 s deadline
+(default 30 s) covers QEMU launch to shutdown, not local checks, staging or
+the separate, 30 s bounded build of Rocket's guest supervisor.
+
+**Results.** Only the supervisor writes the verdict. It encodes stdout and
+stderr together as data, not protocol lines. JSON `app_output` is UTF-8 with
+replacement for invalid bytes. Treat it as untrusted text and keep it private.
+At 4,097 bytes the app is stopped and the first 4,096 bytes reported with
+`log_overflow`. The outer serial cap is 32 KiB; raw serial is not returned.
+
+- CLI 0: `passed`, normal `outcome: "exit"`, `guest_exit_code: 0` plus
+  matching boot and shutdown, QEMU exit 0.
+- CLI 1: `failed` with nonzero `guest_exit_code` (including 124 or 127), or
+  `outcome: "signal"` with the actual `guest_signal` and null exit code.
+- CLI 124: `timed_out`; there is no verified app exit code.
+- CLI 2: no valid app verdict. Check `status` and `reason` when present:
+  `refused`, `unavailable`, `launch_error`, `log_overflow` or `boot_error`.
+  Guest setup and exec errors are not reported as app exits.
+
 ## Shared limits and measurements
 
 The guest starts without a network interface, external disks, shared host
-folders, an interactive monitor or a graphical display. No shell, caller app,
-user disk image or additional QEMU flags are accepted. Temporary run state is
+folders, an interactive monitor or a graphical display. No shell, user disk image or
+additional QEMU flags are accepted. Temporary run state is
 discarded on normal exit, reported failure and timeout. There is no OS-wide
 host memory cap and no claim that QEMU, the guest and the host total 2 GiB.
 

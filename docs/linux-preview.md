@@ -49,10 +49,11 @@ python3 -I -B rocket_preview.py cli run --backend qemu-tcg --os linux \
 
 In VM mode the desktop and launcher run only fixed, offline diagnostics.
 The direct VM CLI can also run the fixed gzip exercise when that source and
-its static zlib dependency are available. The configured guest RAM
-is not a whole-machine memory limit. A zero emulator exit alone is not proof
-of a passing guest app. No Windows or macOS guest or host support is claimed
-for this preview. See [dispatcher results](dispatch.md) and [native limits](native.md).
+its static zlib dependency are available. To test a trusted static executable
+you built, use the [separate opt-in CLI](linux-vm.md#run-your-own-trusted-static-linux-build).
+The configured guest RAM is not a whole-machine memory limit. A zero emulator
+exit alone is not proof of a passing guest app. No Windows or macOS guest or
+host support is claimed for this preview. See [dispatcher results](dispatch.md) and [native limits](native.md).
 
 ## Build and verify
 
