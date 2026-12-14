@@ -15,6 +15,7 @@ NATIVE = {"backend": "native", "os": "linux", "arch": "x86_64",
           "status": "exited", "exit_code": 0, "elapsed_ms": 9.53}
 VM = {"backend": "qemu-tcg", "os": "linux", "arch": "x86_64",
       "status": "failed", "guest_exit_code": 42, "qemu_exit_code": 0,
+      "fixture": "fail", "guest_ram_kib": 2_020_832,
       "boot_to_exit_ms": 3213.1, "configured_guest_mib": 2048}
 
 
@@ -95,6 +96,29 @@ class HistoryTests(unittest.TestCase):
         self.assertIsNone(row.guest_mib)
         self.assertIsNone(row.exit_code)
         self.assertEqual(row.status, "unavailable")
+
+    def test_incomplete_guest_success_never_creates_a_store(self):
+        passed = dict(VM, status="passed", guest_exit_code=0, fixture="pass")
+        for field in ("fixture", "guest_exit_code", "qemu_exit_code", "guest_ram_kib"):
+            copy = passed.copy()
+            del copy[field]
+            with self.subTest(field=field), self.assertRaises(ValueError):
+                self.history.record(copy)
+        for change in (dict(qemu_exit_code=1), dict(qemu_exit_code=False), dict(qemu_exit_code=0.0),
+                       dict(guest_exit_code=False), dict(fixture="fail"), dict(fixture="archive"),
+                       dict(guest_ram_kib=0), dict(schema="rocket.local.v1", detail=passed)):
+            with self.subTest(change=change), self.assertRaises(ValueError):
+                self.history.record({**passed, **change})
+        self.assertFalse(self.root.exists())
+        self.assertEqual(self.history.record(passed).status, "passed")
+        with self.assertRaises(ValueError):
+            self.history.record(dict(VM, qemu_exit_code=1))
+        self.assertEqual(len(self.history.recent()), 1)
+
+    def test_cancelled_native_run_does_not_become_a_pass(self):
+        for started, code in ((False, None), (True, -9), (True, 0)):
+            result = dict(NATIVE, status="cancelled", exit_code=code, started=started)
+            self.assertEqual(self.history.record(result).status, "cancelled")
 
     def test_native_result_is_not_converted_to_test_verdict(self):
         row = self.history.record(dict(NATIVE, exit_code=1))
