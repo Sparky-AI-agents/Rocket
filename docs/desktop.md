@@ -1,11 +1,17 @@
 # Rocket Desktop
 
-A manual front end to the **trusted native runner**. It runs one foreground
+**Native app** runs your trusted build directly. **Linux VM** runs only the
+bundled, offline test program in a fresh guest. The modes never fall back to
+each other, and switching clears native permission and the visible result.
+
+## Native app
+
+The [trusted native runner](native.md) runs one foreground
 program on this computer as the current user. It is **not an isolated VM**, a
 remote command service or a way to run Windows binaries on Linux. The system
 row reports the current host only. Incompatible targets are unavailable.
 
-## Start and run a test
+### Start and run a native test
 
 From the repository root, use a desktop session and Python 3.10 or newer
 with Tk installed:
@@ -33,7 +39,7 @@ Ctrl+Enter starts a confirmed run. Use Command on macOS. Tab moves between
 controls, Space activates the focused button or checkbox, and Escape closes
 the review dialog.
 
-## Scope of the result
+### Scope of the native result
 
 The window remains responsive during execution. Wait for the run or its
 deadline before closing Rocket. As in the [native runner](native.md), process
@@ -49,12 +55,45 @@ Rocket Desktop writes no log file. Treat inputs and captured output as
 sensitive: do not use secrets, untrusted programs or downloaded commands.
 A native process can access local files and the network under your account.
 
+## Linux VM
+
+This mode requires the optional `rocket_linux_vm` package on Linux x86_64.
+If the package is missing or the machine is incompatible, its button is
+disabled. Native app testing stays available. No tools are downloaded or
+installed from this window.
+
+1. Follow the VM backend’s `docs/linux-vm.md` instructions to prepare a
+   local tool cache, then start `python -m rocket_desktop`.
+2. Select **Linux VM**, then **Browse** (Ctrl+O) and choose the already
+   prepared cache. A check uses only the backend’s verified components.
+3. Choose 256, 512, 1024 or 2048 MiB of guest RAM and a VM time limit of
+   1–120 seconds. The limit covers QEMU, not the preceding preparation.
+4. Select **Run VM check** or press F5. The app verifies the tools, builds
+   the known diagnostic, boots a disposable guest and displays its result.
+   Do not close the window until the run or its time limit completes.
+
+There are no user executables, command arguments, network interfaces, or
+shared directories in this guest. It is a diagnostic, not a general-purpose
+sandbox. A run only passes after a verified guest result and shutdown, not
+just a successful emulator exit. A missing tool, timeout, or incomplete
+result is never retried on the host.
+
+**Guest exit** belongs to the test program, not QEMU. **Boot to exit**
+excludes preparation. Configured guest RAM, guest-visible RAM and sampled
+peak QEMU resident memory are different measurements. None demonstrates a
+whole-host RAM limit or the performance of arbitrary GUI apps. The latest
+serial text is shown in memory only.
+
 ## Verification
 
 ```console
-python -m unittest discover -s tests -p test_desktop.py -v
+python -m unittest discover -s tests -p "test_desktop*.py" -v
 ```
 
 Without a graphical session or Tk, the widget test class is skipped; the
 input contract tests and native smoke fixture still run. For full coverage
 run the command in a graphical session or a configured virtual display.
+
+Set `ROCKET_VM_TEST_TOOLS` to a prepared cache when running that test command
+to exercise an actual 2048 MiB Linux guest from the window. Without that
+explicit opt-in, the live VM acceptance case is skipped.
