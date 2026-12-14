@@ -1,4 +1,4 @@
-# Rocket Linux source preview 1
+# Rocket Linux source preview 2
 
 This preview combines the desktop, native runner, dispatcher and optional
 Linux diagnostic in a single source ZIP. It is not an installer or a standalone
@@ -10,12 +10,13 @@ The release name identifies the preview layout, not an OS release.
 
 Use an unprivileged Linux account. Obtain the ZIP from a trusted source,
 compare its SHA-256 with the separately supplied build digest and extract
-it into a fresh directory. From inside `Rocket-linux-preview-v1`:
+it into a fresh directory. From inside `Rocket-linux-preview-v2`:
 
 ```sh
 sha256sum -c SHA256SUMS
 python3 -I -B rocket_preview.py --version
 python3 -I -B rocket_preview.py cli list
+python3 -I -B rocket_preview.py cli compatibility
 python3 -I -B rocket_preview.py desktop
 ```
 
@@ -78,3 +79,7 @@ and explicit VM preparation. Check SHA256SUMS to confirm which tests are
 present before relying on a filtered test command: zero tests proves nothing.
 Review allowlisted source text before distributing it: an allowlist is not
 a secret scanner. The code and tests do not require new runner capacity.
+
+## Windows and Mac prerequisites
+
+Open **Compatibility** on the desktop or run the compatibility command above. Wine [can test fixed Windows GUI developer builds](wine.md) when local prerequisites exist; Darling here is [Mac metadata inspection only](darling.md). A detected tool is a candidate, not a passed app. The checker never launches programs or provisions resources.

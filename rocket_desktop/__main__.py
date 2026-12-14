@@ -137,10 +137,35 @@ class Desktop:
                                  command=lambda: self.switch(True),
                                  state="normal" if self.can_vm else "disabled")
         self.vm_tab.pack(side="left")
+        ttk.Button(header, text="Compatibility", command=self.compatibility).pack(side="left", padx=(5, 0))
         host = f"{TARGETS.get(self.target, 'Unknown')}  /  {self.host['arch']}"
         self._label(header, host, 13, bold=True).pack(side="right")
         self._label(header, "Local host", 13, MUTED).pack(side="right", padx=(0, 10))
         tk.Frame(self.root, bg=LINE, height=1).pack(fill="x")
+
+    def compatibility(self):
+        from rocket.compatibility import readiness, status_line
+
+        sheet = tk.Toplevel(self.root)
+        sheet.title("Rocket | Compatibility")
+        sheet.transient(self.root)
+        sheet.configure(bg=WHITE, padx=24, pady=20)
+        sheet.resizable(False, False)
+        self._label(sheet, "App compatibility", 20, bold=True).pack(anchor="w")
+        self._label(sheet, "Local check only. No app was started.", color=MUTED).pack(
+            anchor="w", pady=(4, 14))
+        for item in readiness()["backends"]:
+            title = ("Windows • Wine (experimental)" if item["target_os"] == "windows"
+                     else "macOS • Darling (metadata only)")
+            self._label(sheet, title, 15, bold=True).pack(anchor="w")
+            self._label(sheet, status_line(item), color=MUTED, wraplength=420).pack(
+                anchor="w", pady=(4, 10))
+        self._label(sheet, "No native, VM, or internet fallback is started.",
+                    color=MUTED, wraplength=420).pack(anchor="w", pady=(0, 10))
+        close = ttk.Button(sheet, text="Close", command=sheet.destroy)
+        close.pack(anchor="e")
+        close.focus_set()
+        sheet.bind("<Escape>", lambda _: sheet.destroy())
 
     def _launch(self, panel):
         top = tk.Frame(panel, bg=WHITE)

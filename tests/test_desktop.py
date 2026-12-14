@@ -113,6 +113,26 @@ class TestDesktop(unittest.TestCase):
             time.sleep(.005)
         self.assertFalse(self.desktop.running)
 
+    def test_compatibility_button_is_visible_and_never_trusts_or_launches_an_app(self):
+        import tkinter as tk
+
+        header = self.root.winfo_children()[0]
+        button = next(w for w in header.winfo_children()
+                      if w.winfo_class() == "TButton" and w["text"] == "Compatibility")
+        with patch.object(Request, "execute") as execute:
+            button.invoke()
+            self.root.update()
+            dialog = next(w for w in self.root.winfo_children() if isinstance(w, tk.Toplevel))
+            labels = [w["text"] for w in dialog.winfo_children() if isinstance(w, tk.Label)]
+            self.assertIn("Local check only. No app was started.", labels)
+            self.assertTrue(any("Windows" in line for line in labels))
+            self.assertTrue(any("macOS" in line for line in labels))
+            self.assertFalse(self.desktop.confirmed.get())
+            self.assertFalse(self.desktop.running)
+            execute.assert_not_called()
+            next(w for w in dialog.winfo_children() if w.winfo_class() == "TButton").invoke()
+            self.assertFalse(dialog.winfo_exists())
+
     def test_first_launch_and_reconfirmation(self):
         ui = self.desktop
         self.assertFalse(ui.running)

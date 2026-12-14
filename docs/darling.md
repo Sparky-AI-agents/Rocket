@@ -1,6 +1,6 @@
 # Check a Mac app's CPU match on Linux
 
-Run from a trusted Rocket **source checkout**, not the smaller Linux preview archive.
+Run from a trusted Rocket **source checkout** or Linux source preview 2.
 These commands inspect names and metadata only:
 
 ```sh

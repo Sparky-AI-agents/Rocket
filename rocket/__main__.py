@@ -20,6 +20,7 @@ def _parse(args):
     commands = parser.add_subparsers(dest="command", required=True)
     inspect = commands.add_parser("list", allow_abbrev=False, help="preflight, without launching")
     inspect.add_argument("--tools", help="directory of staged Linux VM tools; no downloads")
+    commands.add_parser("compatibility", allow_abbrev=False, help="check local Windows and macOS compatibility prerequisites")
     task = commands.add_parser(
         "run", allow_abbrev=False, help="native: append -- /absolute/program [args]; VM: --fixture pass|fail",
         epilog="Native runs on this host, NOT in a sandbox. Use -- before the trusted application path.",
@@ -40,7 +41,13 @@ def _parse(args):
         raise ValueError("duplicate_option")
     options = vars(parser.parse_args(before))
     app = args[separator + 1:] if separator < len(args) else None
-    if options.pop("command") == "list":
+    command = options.pop("command")
+    if command == "compatibility":
+        if app is not None:
+            raise ValueError("unexpected_program")
+        from .compatibility import readiness
+        return readiness()
+    if command == "list":
         if app is not None:
             raise ValueError("unexpected_program")
         return inventory(**options)

@@ -16,14 +16,14 @@ Rocket does not run arbitrary apps inside the guest or combine three operating s
 
 ## Try the Linux preview
 
-Use a regular Linux x86-64 account with Python 3.10+, `unzip` and `sha256sum`. Start with a trusted `Rocket-linux-preview-v1.zip` and its matching `.sha256` file in a new, otherwise empty folder. This is a **source preview**, not an installer. A checkout containing only this guide is not the runnable bundle.
+Use a regular Linux x86-64 account with Python 3.10+, `unzip` and `sha256sum`. Start with a trusted `Rocket-linux-preview-v2.zip` and its matching `.sha256` file in a new, otherwise empty folder. This is a **source preview**, not an installer. A checkout containing only this guide is not the runnable bundle.
 
 Compare the digest in the checksum file with the one supplied separately by the build owner. Then run:
 
 ```sh
-sha256sum -c Rocket-linux-preview-v1.zip.sha256 &&
-  unzip -q Rocket-linux-preview-v1.zip &&
-  cd Rocket-linux-preview-v1 &&
+sha256sum -c Rocket-linux-preview-v2.zip.sha256 &&
+  unzip -q Rocket-linux-preview-v2.zip &&
+  cd Rocket-linux-preview-v2 &&
   sha256sum -c SHA256SUMS
 ```
 
@@ -31,6 +31,7 @@ sha256sum -c Rocket-linux-preview-v1.zip.sha256 &&
 
 ```sh
 python3 -I -B rocket_preview.py cli list
+python3 -I -B rocket_preview.py cli compatibility
 python3 -I -B rocket_preview.py cli run --backend native --os linux \
   --arch x86_64 --trusted -- /usr/bin/printf '%s\n' 'Rocket ready!'
 ```

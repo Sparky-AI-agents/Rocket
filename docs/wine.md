@@ -5,7 +5,7 @@ remote desktop, or a way to run untrusted programs. It starts one trusted
 foreground GUI build on a disposable virtual X display. There is no default
 route from a manifest, the desktop UI, or the normal native runner. Use an
 unprivileged test account on a dedicated machine and a reviewed full checkout;
-the earlier source-preview ZIP does not include this module.
+Linux source preview 2 includes the reviewed helper and fixture sources, but not Wine.
 
 ## What you need
 
