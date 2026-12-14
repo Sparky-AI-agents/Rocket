@@ -9,18 +9,28 @@ from pathlib import Path
 import sys
 from zipfile import ZIP_STORED, ZipFile, ZipInfo
 
-BUNDLE = "Rocket-linux-preview-v1"
+BUNDLE = "Rocket-linux-preview-v2"
 ROOT = Path(__file__).resolve().parents[1]
 # Explicitly opt in every path. Do not walk the checkout or a VM tool directory.
 SOURCES = (
     "LICENSE",
     "docs/desktop.md",
+    "docs/darling.md",
+    "docs/macos.md",
+    "docs/wine.md",
     "docs/dispatch.md",
     "docs/linux-preview.md",
     "docs/linux-vm.md",
     "docs/native.md",
     "rocket/__init__.py",
     "rocket/__main__.py",
+    "rocket/compatibility.py",
+    "rocket_darling.py",
+    "rocket_import.py",
+    "rocket_macos.py",
+    "rocket_wine/__init__.py",
+    "rocket_wine/__main__.py",
+    "rocket_wine/_inside.py",
     "rocket_desktop/__init__.py",
     "rocket_desktop/__main__.py",
     "rocket_desktop/vm.py",
@@ -42,7 +52,13 @@ SOURCES = (
     "tests/test_native.py",
     "tests/test_package_preview.py",
     "tests/test_trusted_vm.py",
+    "tests/test_compatibility.py",
+    "tests/test_darling.py",
+    "tests/test_wine.py",
+    "tools/measure_native.py",
     "tools/package_preview.py",
+    "tools/wine/WindowProbe.c",
+    "tools/wine/build_fixture.sh",
 )
 OPTIONAL = (
     "rocket_report.py",
@@ -54,19 +70,21 @@ OPTIONAL = (
     "tests/test_vm_preparation_cli.py",
 )
 
-README = b"""# Rocket | Linux source preview 1
+README = b"""# Rocket | Linux source preview 2
 
 Extract the entire directory to a new location. From this folder:
 
     sha256sum -c SHA256SUMS
     python3 -I -B rocket_preview.py cli list
+    python3 -I -B rocket_preview.py cli compatibility
     python3 -I -B rocket_preview.py
 
 Requires Python 3.10+ on Linux. The desktop needs Tk and a graphical session.
 Native apps run as you and are NOT isolated: only test trusted builds.
 The desktop guest runs fixed offline diagnostics. A separate, opt-in CLI can
 run one trusted static Linux build; see docs/linux-vm.md for its limits.
-No QEMU executable, guest kernel or prepared VM tools are in this archive.
+Compatibility lists actual local prerequisites, not proven Windows or macOS launches.
+No QEMU executable, guest kernel, Wine, Darling or prepared VM tools are in this archive.
 Read [the preview guide](docs/linux-preview.md) for setup, verification and limits.
 """
 
