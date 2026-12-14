@@ -3,6 +3,9 @@
 Requires Python 3.10+ and `rocket_native`. This adapter does **not** create a
 macOS VM, install apps, open arbitrary bundles, or enable cross-OS execution.
 
+On Linux, the [Darling doctor](darling.md) separately checks for a local
+translation command and a matching CPU family without starting either program.
+
 ## Inspect an app without launching it
 
 On macOS or Linux, give the absolute path of a **trusted, static local build**:
