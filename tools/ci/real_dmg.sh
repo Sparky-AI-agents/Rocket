@@ -25,8 +25,10 @@ fail_at stage
 # Only runner-owned, read-only Rocket code enters the disposable account.
 work=$(mktemp -d /tmp/rocket-dmg.XXXXXXXX)
 chmod 711 "$work"
-install -m 644 tools/ci/real_dmg.py rocket_macos.py rocket_open_dmg.py "$work/"
-install -D -m 644 rocket_native/__init__.py "$work/rocket_native/__init__.py"
+# FileFinder needs to read the staged helper directory; the parent and HOME stay isolated.
+install -d -m 755 "$work/code"
+install -m 644 tools/ci/real_dmg.py rocket_macos.py rocket_open_dmg.py "$work/code/"
+install -D -m 644 rocket_native/__init__.py "$work/code/rocket_native/__init__.py"
 sudo -n install -d -m 700 -o nobody -g nogroup "$work/session"
 cd "$work"
 # No checkout token, CI secrets, user's display, app-supplied commands, or sudo
@@ -36,7 +38,7 @@ run=(sudo -n -u nobody -- env -i PATH=/usr/bin:/bin LANG=C.UTF-8 USER=nobody LOG
 fail_at display_or_timeout
 code=0
 "${run[@]}" timeout --kill-after=5s 345s xvfb-run -a -s '-screen 0 1440x900x24 -nolisten tcp' \
-  /usr/bin/python3 -IB "$work/real_dmg.py" || code=$?
+  /usr/bin/python3 -IB "$work/code/real_dmg.py" || code=$?
 # No bundle, user home or raw guest logs in artifacts, even on failure.
 for name in report.json window.png; do
   if "${run[@]}" test -s "session/$name" && ! "${run[@]}" test -L "session/$name"; then

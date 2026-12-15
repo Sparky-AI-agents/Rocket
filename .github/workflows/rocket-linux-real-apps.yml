@@ -17,7 +17,8 @@ jobs:
       github.repository == 'Sparky-AI-agents/Rocket' &&
       github.event.repository.private == false &&
       github.ref == 'refs/heads/dot/rocket-linux-real-apps-public' &&
-      github.run_attempt == 1
+      github.run_attempt == 1 &&
+      github.event.before == 'a4477a6f5f0434639a850e73ebbff21de0636445'
     runs-on: ubuntu-22.04
     timeout-minutes: 8
     steps:
