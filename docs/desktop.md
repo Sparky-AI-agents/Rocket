@@ -1,4 +1,7 @@
-# Rocket Desktop
+# Rocket Desktop developer tools
+
+For the normal .exe or .dmg picker, start python -m rocket_desktop with no
+arguments. This guide explains the opt-in developer tools instead.
 
 **Native app** runs your trusted build directly. **Linux VM** runs only the
 bundled, offline test program in a fresh guest. The modes never fall back to
@@ -17,7 +20,7 @@ From the repository root, use a desktop session and Python 3.10 or newer
 with Tk installed:
 
 ```console
-python -m rocket_desktop
+python -m rocket_desktop --advanced
 ```
 
 1. Select **Load example**. It fills the fields with the current Python
@@ -63,7 +66,7 @@ disabled. Native app testing stays available. No tools are downloaded or
 installed from this window.
 
 1. Follow the VM backend’s `docs/linux-vm.md` instructions to prepare a
-   local tool cache, then start `python -m rocket_desktop`.
+   local tool cache, then start `python -m rocket_desktop --advanced`.
 2. Select **Linux VM**, then **Browse** (Ctrl+O) and choose the already
    prepared cache. A check uses only the backend’s verified components.
 3. Choose 256, 512, 1024 or 2048 MiB of guest RAM and a VM time limit of

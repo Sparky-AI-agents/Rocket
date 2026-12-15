@@ -1,4 +1,4 @@
-# Rocket Linux source preview 2
+# Rocket Linux source preview 3
 
 This preview combines the desktop, native runner, dispatcher and optional
 Linux diagnostic in a single source ZIP. It is not an installer or a standalone
@@ -10,14 +10,15 @@ The release name identifies the preview layout, not an OS release.
 
 Use an unprivileged Linux account. Obtain the ZIP from a trusted source,
 compare its SHA-256 with the separately supplied build digest and extract
-it into a fresh directory. From inside `Rocket-linux-preview-v2`:
+it into a fresh directory. From inside `Rocket-linux-preview-v3`:
 
 ```sh
 sha256sum -c SHA256SUMS
 python3 -I -B rocket_preview.py --version
 python3 -I -B rocket_preview.py cli list
 python3 -I -B rocket_preview.py cli compatibility
-python3 -I -B rocket_preview.py desktop
+python3 -I -B rocket_preview.py desktop   # .exe/.dmg picker
+python3 -I -B rocket_preview.py advanced  # legacy tester and Linux VM diagnostics
 ```
 
 The checksum list detects missing or changed files, **not** malicious additions

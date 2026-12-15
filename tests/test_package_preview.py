@@ -139,6 +139,21 @@ class SourcePreview(unittest.TestCase):
         self.assertFalse((self.root / "rocket/__pycache__").exists())
 
     @unittest.skipUnless(sys.platform == "linux", "Linux preview launcher")
+    def test_preview_routes_default_and_explicit_advanced_desktop(self):
+        script = self.root / "rocket_preview.py"
+        script.write_bytes((preview.ROOT / script.name).read_bytes())
+        (self.root / "rocket_desktop/__main__.py").write_text(
+            "import sys\nprint(repr(sys.argv[1:]))\n"
+        )
+        cli = [sys.executable, "-I", "-B", str(script)]
+        for args, expected in (([], []), (["desktop"], []), (["advanced"], ["--advanced"])):
+            with self.subTest(args=args):
+                result = subprocess.run(cli + args, cwd=self.root.parent, capture_output=True,
+                                        text=True, timeout=10, check=True)
+                self.assertEqual(result.stdout.strip(), repr(expected))
+                self.assertEqual(result.stderr, "")
+
+    @unittest.skipUnless(sys.platform == "linux", "Linux preview launcher")
     def test_launcher_missing_entry_point_fails_closed(self):
         script = self.root / "rocket_preview.py"
         script.write_bytes((preview.ROOT / script.name).read_bytes())

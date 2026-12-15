@@ -524,12 +524,25 @@ class Desktop:
             self.root.destroy()
 
 
-def main():
+def main(argv=None):
+    args = sys.argv[1:] if argv is None else argv
+    usage = "Usage: python -m rocket_desktop [--advanced]"
+    if args in (["-h"], ["--help"]):
+        print(usage)
+        return
+    if args not in ([], ["--advanced"]):
+        print(usage, file=sys.stderr)
+        raise SystemExit(2)
     try:
         root = tk.Tk()
     except tk.TclError:
         sys.exit("Rocket Desktop needs a graphical session. Try python -m rocket_native capabilities.")
-    Desktop(root)
+    if args:
+        Desktop(root)
+    else:
+        from .launch import Launcher
+
+        Launcher(root)
     root.mainloop()
 
 

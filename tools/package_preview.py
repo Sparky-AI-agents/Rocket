@@ -9,7 +9,7 @@ from pathlib import Path
 import sys
 from zipfile import ZIP_STORED, ZipFile, ZipInfo
 
-BUNDLE = "Rocket-linux-preview-v2"
+BUNDLE = "Rocket-linux-preview-v3"
 ROOT = Path(__file__).resolve().parents[1]
 # Explicitly opt in every path. Do not walk the checkout or a VM tool directory.
 SOURCES = (
@@ -28,11 +28,14 @@ SOURCES = (
     "rocket_darling.py",
     "rocket_import.py",
     "rocket_macos.py",
+    "rocket_open_dmg.py",
+    "rocket_open_exe.py",
     "rocket_wine/__init__.py",
     "rocket_wine/__main__.py",
     "rocket_wine/_inside.py",
     "rocket_desktop/__init__.py",
     "rocket_desktop/__main__.py",
+    "rocket_desktop/launch.py",
     "rocket_desktop/vm.py",
     "rocket_linux_vm/__init__.py",
     "rocket_linux_vm/__main__.py",
@@ -47,6 +50,9 @@ SOURCES = (
     "rocket_preview.py",
     "tests/test_desktop.py",
     "tests/test_desktop_vm.py",
+    "tests/test_launcher.py",
+    "tests/test_open_dmg.py",
+    "tests/test_open_exe.py",
     "tests/test_dispatch.py",
     "tests/test_linux_vm.py",
     "tests/test_native.py",
@@ -70,22 +76,21 @@ OPTIONAL = (
     "tests/test_vm_preparation_cli.py",
 )
 
-README = b"""# Rocket | Linux source preview 2
+README = b"""# Rocket | Linux source preview 3
 
 Extract the entire directory to a new location. From this folder:
 
     sha256sum -c SHA256SUMS
-    python3 -I -B rocket_preview.py cli list
-    python3 -I -B rocket_preview.py cli compatibility
     python3 -I -B rocket_preview.py
 
-Requires Python 3.10+ on Linux. The desktop needs Tk and a graphical session.
-Native apps run as you and are NOT isolated: only test trusted builds.
-The desktop guest runs fixed offline diagnostics. A separate, opt-in CLI can
-run one trusted static Linux build; see docs/linux-vm.md for its limits.
-Compatibility lists actual local prerequisites, not proven Windows or macOS launches.
-No QEMU executable, guest kernel, Wine, Darling or prepared VM tools are in this archive.
-Read [the preview guide](docs/linux-preview.md) for setup, verification and limits.
+Requires Python 3.10+, Tk and a graphical Linux session. Rocket's default
+screen is just a local .exe or .dmg picker. Linux can only test supported
+standalone Win64 GUI builds on a private Wine display if the required
+runtime is installed. It cannot open Mac apps from a .dmg. No runtime
+is included, and file inspection is not proof of launch.
+
+Run rocket_preview.py advanced or rocket_preview.py cli --help for the
+previous developer tools. See docs/linux-preview.md for setup and limits.
 """
 
 
