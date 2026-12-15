@@ -1,0 +1,62 @@
+# One bounded public-standard-runner experiment, no artifact storage.
+name: Rocket Linux real applications
+'on':
+  push:
+    branches: [dot/rocket-linux-real-apps-public]
+    paths: [.github/workflows/rocket-linux-real-apps.yml]
+permissions:
+  contents: read
+concurrency:
+  group: rocket-real-linux-public
+  cancel-in-progress: false
+jobs:
+  exe:
+    name: Real Notepad++ EXE on Linux
+    if: >-
+      github.event_name == 'push' &&
+      github.repository == 'Sparky-AI-agents/Rocket' &&
+      github.event.repository.private == false &&
+      github.ref == 'refs/heads/dot/rocket-linux-real-apps-public' &&
+      github.run_attempt == 1
+    runs-on: ubuntu-22.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+          fetch-depth: 1
+          submodules: false
+          lfs: false
+      - name: Attempt and prove the EXE boot
+        env:
+          ROCKET_RUNNER_KIND: ${{ runner.environment }}
+        run: bash tools/ci/real_exe.sh
+      - name: Write a size-limited proof to the job log
+        if: ${{ !cancelled() }}
+        run: /usr/bin/python3 -I -B tools/ci/print_probe.py exe
+  dmg:
+    name: Real Hex Fiend DMG on Linux
+    if: >-
+      github.event_name == 'push' &&
+      github.repository == 'Sparky-AI-agents/Rocket' &&
+      github.event.repository.private == false &&
+      github.ref == 'refs/heads/dot/rocket-linux-real-apps-public' &&
+      github.run_attempt == 1
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+          fetch-depth: 1
+          submodules: false
+          lfs: false
+      - name: Attempt and prove the DMG app boot
+        env:
+          ROCKET_RUNNER_KIND: ${{ runner.environment }}
+        run: bash tools/ci/real_dmg.sh
+      - name: Write a size-limited proof to the job log
+        if: ${{ !cancelled() }}
+        run: /usr/bin/python3 -I -B tools/ci/print_probe.py dmg
